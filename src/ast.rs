@@ -1,5 +1,6 @@
 use std::io;
 
+use crate::arena::{Arena, ArenaIndex};
 use crate::elaboration::SymbolTable;
 use crate::emitter::{emit, emitln};
 use crate::span::{Span, Spanned};
@@ -7,9 +8,11 @@ use crate::{ast, emitter};
 
 use glotta_macros::Spanned;
 
+pub type FunctionId = ArenaIndex<FunctionDefinition>;
+
 #[derive(Debug, Clone, Spanned)]
 pub struct Program {
-    pub functions: Vec<FunctionDefinition>,
+    pub functions: Arena<FunctionDefinition>,
     pub span: Span,
 }
 
@@ -215,7 +218,7 @@ impl<O: io::Write> Emitter<O> {
     pub fn emit(mut self, program: &ast::Program) -> io::Result<()> {
         let ast::Program { functions, span: _ } = program;
 
-        for function in functions {
+        for function in functions.iter() {
             self.emit_function_definition(function)?;
         }
 

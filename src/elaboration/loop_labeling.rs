@@ -19,7 +19,7 @@ impl LoopLabeler {
     fn label_program(&mut self, program: &mut ast::Program) -> Result<()> {
         let ast::Program { functions, span: _ } = program;
 
-        for function in functions {
+        for function in functions.iter_mut() {
             self.label_function_definition(function)?;
         }
 

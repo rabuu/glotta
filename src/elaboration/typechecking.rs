@@ -1,3 +1,4 @@
+use crate::arena::Arena;
 use crate::ast;
 use crate::typ::{FunctionType, Type};
 
@@ -20,15 +21,15 @@ impl Typechecker {
 
         self.check_top_level_items(functions);
 
-        for function in functions {
+        for function in functions.iter() {
             self.check_function_definition(function)?;
         }
 
         Ok(())
     }
 
-    fn check_top_level_items(&mut self, functions: &[ast::FunctionDefinition]) {
-        for function in functions {
+    fn check_top_level_items(&mut self, functions: &Arena<ast::FunctionDefinition>) {
+        for function in functions.iter() {
             let ast::FunctionDefinition {
                 name,
                 parameters,

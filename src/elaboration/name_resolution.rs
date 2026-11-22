@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ast;
+use crate::{arena::Arena, ast};
 
 use super::{ElaborationError, Id, Result};
 
@@ -26,7 +26,7 @@ impl NameResolver {
         let global_scope = self.resolve_top_level_items(functions)?;
         self.scopes.push(global_scope);
 
-        for function in functions {
+        for function in functions.iter_mut() {
             self.resolve_function_definition(function)?;
         }
 
@@ -35,11 +35,11 @@ impl NameResolver {
 
     fn resolve_top_level_items(
         &mut self,
-        functions: &mut [ast::FunctionDefinition],
+        functions: &mut Arena<ast::FunctionDefinition>,
     ) -> Result<Scope> {
         let mut global_scope = HashMap::with_capacity(functions.len());
 
-        for function in functions {
+        for function in functions.iter_mut() {
             let ast::FunctionDefinition {
                 name,
                 parameters: _,

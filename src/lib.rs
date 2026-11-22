@@ -1,3 +1,4 @@
+pub mod arena;
 pub mod asm;
 pub mod ast;
 pub mod codegen;

@@ -1,6 +1,7 @@
 use miette::Diagnostic;
 use thiserror::Error;
 
+use crate::arena::Arena;
 use crate::ast;
 use crate::lexing::Lexer;
 use crate::span::{Span, Spanned};
@@ -65,11 +66,11 @@ struct Parser<'src> {
 
 impl<'src> Parser<'src> {
     fn parse_program(mut self) -> Result<ast::Program> {
-        let mut functions = Vec::new();
+        let mut functions = Arena::new();
 
         while self.tokens.peek().is_some() {
             let function = self.parse_function_definition()?;
-            functions.push(function);
+            functions.alloc(function);
         }
 
         self.expect_eof()?;
