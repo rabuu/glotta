@@ -87,3 +87,19 @@ impl fmt::Display for TokenKind {
         }
     }
 }
+
+impl Token {
+    pub fn eof(source: &str) -> Self {
+        Self {
+            kind: TokenKind::Eof,
+            start: source.len(),
+            length: 0,
+        }
+    }
+}
+
+impl TokenKind {
+    pub fn is_trivia(&self) -> bool {
+        matches!(self, TokenKind::Comment | TokenKind::Whitespace)
+    }
+}

@@ -1,0 +1,234 @@
+// See <https://matklad.github.io/2023/05/21/resilient-ll-parsing-tutorial.html>
+
+use std::cell::Cell;
+
+use crate::syntax::cst::{Child, Module, Tree, TreeId, TreeKind, TreeTable};
+use crate::syntax::token::{Token, TokenId, TokenKind, TokenTable};
+use crate::table::TableId;
+
+pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> Module<'src> {
+    let events: Vec<Event> = Vec::new();
+
+    let mut builder = ModuleBuilder::new(tokens);
+    for event in events {
+        match event {
+            Event::Open { kind } => builder.open(kind),
+            Event::Close => builder.close(),
+            Event::Advance => builder.advance(),
+        }
+    }
+
+    builder.finish(source)
+}
+
+const FULL_FUEL: usize = 256;
+
+type TokenIndex = usize;
+type EventIndex = usize;
+
+enum Event {
+    Open { kind: TreeKind },
+    Close,
+    Advance,
+}
+
+struct MarkOpened {
+    event_index: EventIndex,
+}
+
+struct Parser<'src> {
+    source: &'src str,
+    tokens: Vec<Token>,
+    next_token: TokenIndex,
+    events: Vec<Event>,
+    fuel: Cell<usize>,
+}
+
+impl<'src> Parser<'src> {
+    pub fn new(source: &'src str, tokens: TokenTable) -> Self {
+        let tokens = tokens
+            .inner()
+            .iter()
+            .filter(|token| !token.kind.is_trivia())
+            .copied()
+            .collect();
+
+        Self {
+            source,
+            tokens,
+            next_token: 0,
+            events: Vec::new(),
+            fuel: Cell::new(FULL_FUEL),
+        }
+    }
+
+    fn open(&mut self) -> MarkOpened {
+        let event_index = self.events.len();
+        self.events.push(Event::Open {
+            kind: TreeKind::Invalid,
+        });
+        MarkOpened { event_index }
+    }
+
+    fn close(&mut self, m: MarkOpened, kind: TreeKind) {
+        self.events[m.event_index] = Event::Open { kind };
+        self.events.push(Event::Close);
+    }
+
+    fn advance(&mut self) {
+        assert!(!self.eof());
+        self.fuel.set(FULL_FUEL);
+        self.events.push(Event::Advance);
+    }
+
+    fn eof(&self) -> bool {
+        self.next_token == self.tokens.len()
+    }
+
+    fn nth(&self, lookahead: usize) -> Token {
+        if self.fuel.get() == 0 {
+            panic!("parser is stuck");
+        } else {
+            self.fuel.set(self.fuel.get() - 1);
+        }
+
+        self.tokens
+            .get(self.next_token + lookahead)
+            .copied()
+            .unwrap_or_else(|| Token::eof(self.source))
+    }
+
+    fn at(&self, kind: TokenKind) -> bool {
+        self.nth(0).kind == kind
+    }
+
+    fn eat(&mut self, kind: TokenKind) -> bool {
+        if self.at(kind) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect(&mut self, kind: TokenKind) {
+        if self.eat(kind) {
+            return;
+        }
+
+        // TODO: Error reporting.
+        eprintln!("expected: {kind}");
+    }
+
+    fn advance_with_error(&mut self, error: &str) {
+        let m = self.open();
+        // TODO: Error reporting.
+        eprintln!("{error}");
+        self.advance();
+        self.close(m, TreeKind::Invalid);
+    }
+}
+
+struct ModuleBuilder {
+    tokens: TokenTable,
+    next_token: usize,
+
+    trees: TreeTable,
+    root: Option<TreeId>,
+
+    children: Vec<Child>,
+    open: Vec<OpenTree>,
+}
+
+struct OpenTree {
+    kind: TreeKind,
+    first_child: usize,
+}
+
+impl ModuleBuilder {
+    pub fn new(tokens: TokenTable) -> Self {
+        Self {
+            tokens,
+            next_token: 0,
+            trees: TreeTable::new(),
+            root: None,
+            children: Vec::new(),
+            open: Vec::new(),
+        }
+    }
+
+    pub fn open(&mut self, kind: TreeKind) {
+        assert!(self.root.is_none());
+
+        if !self.open.is_empty() {
+            self.eat_trivia();
+        }
+
+        self.open.push(OpenTree {
+            kind,
+            first_child: self.children.len(),
+        });
+    }
+
+    pub fn advance(&mut self) {
+        assert!(!self.open.is_empty());
+        self.eat_trivia();
+        assert!(self.next_token < self.tokens.len());
+        self.push_token();
+    }
+
+    pub fn close(&mut self) {
+        let OpenTree { kind, first_child } =
+            self.open.pop().expect("Close must have a matching Open");
+
+        let is_root = self.open.is_empty();
+        if is_root {
+            // the root takes trailing trivia
+            self.eat_trivia();
+        }
+
+        let children = self.children.split_off(first_child);
+        let id = self.trees.insert(Tree { kind, children });
+
+        if is_root {
+            self.root = Some(id);
+        } else {
+            self.children.push(Child::Tree(id))
+        }
+    }
+
+    pub fn finish<'src>(self, source: &'src str) -> Module<'src> {
+        let Self {
+            tokens,
+            next_token,
+            trees,
+            root,
+            children: _,
+            open,
+        } = self;
+
+        assert!(open.is_empty());
+        assert_eq!(next_token, tokens.len());
+
+        Module {
+            source,
+            tokens,
+            trees,
+            root: root.expect("must produce a root tree"),
+        }
+    }
+
+    fn eat_trivia(&mut self) {
+        while let Some(token) = self.tokens.inner().get(self.next_token)
+            && token.kind.is_trivia()
+        {
+            self.push_token();
+        }
+    }
+
+    fn push_token(&mut self) {
+        let id = TokenId::from_index(self.next_token);
+        self.children.push(Child::Token(id));
+        self.next_token += 1;
+    }
+}

@@ -7,10 +7,11 @@ define_table_id! {
 
 pub type TreeTable = Table<TreeId, Tree>;
 
-pub struct Module {
-    tokens: TokenTable,
-    trees: TreeTable,
-    root: TreeId,
+pub struct Module<'src> {
+    pub source: &'src str,
+    pub tokens: TokenTable,
+    pub trees: TreeTable,
+    pub root: TreeId,
 }
 
 pub struct Tree {

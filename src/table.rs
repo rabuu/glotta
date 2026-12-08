@@ -55,4 +55,23 @@ impl<I: TableId, T> Table<I, T> {
         let index = self.inner.len();
         I::from_index(index)
     }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn inner(&self) -> &[T] {
+        &self.inner
+    }
+
+    pub fn ids(&self) -> impl ExactSizeIterator<Item = I> {
+        (0..self.inner.len()).into_iter().map(I::from_index)
+    }
+
+    pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
+        self.inner
+            .iter()
+            .enumerate()
+            .map(|(index, value)| (I::from_index(index), value))
+    }
 }
