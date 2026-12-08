@@ -1,0 +1,51 @@
+use std::fmt;
+use std::marker::PhantomData;
+
+pub trait TableId: Copy + Eq + Ord + fmt::Debug {
+    fn from_index(index: usize) -> Self;
+    fn index(self) -> usize;
+}
+
+macro_rules! define_table_id {
+    ($(#[$attr:meta])* $vis:vis struct $name:ident;) => {
+        $(#[$attr])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        $vis struct $name(usize);
+
+        impl $crate::table::TableId for $name {
+            fn from_index(index: usize) -> Self {
+                Self(index)
+            }
+
+            fn index(self) -> usize {
+                self.0
+            }
+        }
+    };
+}
+
+pub(crate) use define_table_id;
+
+#[derive(Default, Clone, PartialEq, Eq)]
+pub struct Table<I: TableId, T> {
+    inner: Vec<T>,
+    _id: PhantomData<I>,
+}
+
+impl<I: TableId, T> Table<I, T> {
+    pub fn insert(&mut self, value: T) -> I {
+        let id = self.next_id();
+        self.inner.push(value);
+        id
+    }
+
+    pub fn get(&self, id: I) -> &T {
+        let index = id.index();
+        &self.inner[index]
+    }
+
+    pub fn next_id(&self) -> I {
+        let index = self.inner.len();
+        I::from_index(index)
+    }
+}

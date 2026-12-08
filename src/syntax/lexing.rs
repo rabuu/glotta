@@ -1,8 +1,7 @@
 use std::collections::VecDeque;
 use std::str::Chars;
 
-use crate::span::Span;
-use crate::token::{Token, TokenKind};
+use crate::syntax::token::{Token, TokenKind};
 
 pub struct Lexer<'src> {
     source: &'src str,
@@ -23,6 +22,10 @@ impl<'src> Lexer<'src> {
 
     pub fn source(&self) -> &'src str {
         self.source
+    }
+
+    pub fn source_length(&self) -> usize {
+        self.source.len()
     }
 
     pub fn next_token(&mut self) -> Option<Token> {
@@ -53,18 +56,20 @@ impl<'src> Lexer<'src> {
                     "loop" => TokenKind::Loop,
                     "break" => TokenKind::Break,
                     "continue" => TokenKind::Continue,
-                    "Int" => TokenKind::Int,
                     _ => TokenKind::Identifier,
                 }
             }
-            '-' if self.peek() == Some('>') => {
-                self.bump().unwrap();
-                TokenKind::Arrow
-            }
-            c if c.is_ascii_digit() || c == '-' => {
+            c if c.is_ascii_digit() => {
                 self.eat_while(is_integer_literal);
                 TokenKind::IntegerLiteral
             }
+            '-' => match self.peek() {
+                Some('>') => {
+                    self.bump().unwrap();
+                    TokenKind::Arrow
+                }
+                _ => TokenKind::Minus,
+            },
             '(' => TokenKind::ParenL,
             ')' => TokenKind::ParenR,
             '{' => TokenKind::CurlyL,
@@ -77,9 +82,12 @@ impl<'src> Lexer<'src> {
             _ => TokenKind::Invalid,
         };
 
+        let length = self.span_from(start);
+
         Some(Token {
             kind,
-            span: self.span_from(start),
+            start,
+            length,
         })
     }
 
@@ -101,8 +109,8 @@ impl<'src> Lexer<'src> {
         Some(c)
     }
 
-    fn span_from(&self, start: usize) -> Span {
-        (start..self.pos).into()
+    fn span_from(&self, start: usize) -> usize {
+        start.saturating_sub(self.pos)
     }
 
     fn slice_from(&self, start: usize) -> &'src str {
@@ -110,7 +118,7 @@ impl<'src> Lexer<'src> {
     }
 
     fn is_eof(&self) -> bool {
-        self.chars.as_str().is_empty()
+        self.lookahead.is_empty() && self.chars.as_str().is_empty()
     }
 
     fn eat_while(&mut self, pred: impl Fn(char) -> bool) {
