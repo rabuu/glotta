@@ -1,1 +1,1 @@
-au BufRead,BufNewFile *.glotta set filetype=glotta
+au BufRead,BufNewFile *.glo set filetype=glotta
