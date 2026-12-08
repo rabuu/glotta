@@ -1,5 +1,5 @@
 use crate::syntax::token::{TokenId, TokenTable};
-use crate::table::{Table, define_table_id};
+use crate::util::{Table, define_table_id};
 
 define_table_id! {
     pub struct TreeId;

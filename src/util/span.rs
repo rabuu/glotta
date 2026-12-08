@@ -1,39 +1,19 @@
 use std::fmt;
 
-pub trait Spanned {
-    fn span(&self) -> Span;
-
-    fn to(&self, other: impl Spanned) -> Span {
-        self.span().to(other.span())
-    }
-}
-
 #[derive(Clone, Copy, PartialEq)]
 pub struct Span {
     pub inner: std::range::Range<usize>,
 }
 
 impl Span {
-    pub fn to(self, to: Span) -> Span {
+    pub fn join(self, to: Span) -> Span {
         (self.inner.start..to.inner.end).into()
-    }
-}
-
-impl Spanned for Span {
-    fn span(&self) -> Span {
-        *self
     }
 }
 
 impl fmt::Debug for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.inner.fmt(f)
-    }
-}
-
-impl<T: Spanned> Spanned for &T {
-    fn span(&self) -> Span {
-        (*self).span()
     }
 }
 

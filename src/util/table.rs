@@ -12,7 +12,7 @@ macro_rules! define_table_id {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         $vis struct $name(usize);
 
-        impl $crate::table::TableId for $name {
+        impl $crate::util::TableId for $name {
             fn from_index(index: usize) -> Self {
                 Self(index)
             }

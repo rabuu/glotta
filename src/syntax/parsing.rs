@@ -3,8 +3,9 @@
 use std::cell::Cell;
 
 use crate::syntax::cst::{Child, Module, Tree, TreeId, TreeKind, TreeTable};
+use crate::syntax::error::{ExpectedInput, SyntaxError};
 use crate::syntax::token::{Token, TokenId, TokenKind, TokenTable};
-use crate::table::TableId;
+use crate::util::TableId;
 
 pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> Module<'src> {
     let events: Vec<Event> = Vec::new();
@@ -41,6 +42,7 @@ struct Parser<'src> {
     tokens: Vec<Token>,
     next_token: TokenIndex,
     events: Vec<Event>,
+    errors: Vec<SyntaxError>,
     fuel: Cell<usize>,
 }
 
@@ -58,6 +60,7 @@ impl<'src> Parser<'src> {
             tokens,
             next_token: 0,
             events: Vec::new(),
+            errors: Vec::new(),
             fuel: Cell::new(FULL_FUEL),
         }
     }
@@ -85,7 +88,7 @@ impl<'src> Parser<'src> {
         self.next_token == self.tokens.len()
     }
 
-    fn nth(&self, lookahead: usize) -> Token {
+    fn peek(&self, lookahead: usize) -> Token {
         if self.fuel.get() == 0 {
             panic!("parser is stuck");
         } else {
@@ -98,8 +101,12 @@ impl<'src> Parser<'src> {
             .unwrap_or_else(|| Token::eof(self.source))
     }
 
+    fn current_token(&self) -> Token {
+        self.peek(0)
+    }
+
     fn at(&self, kind: TokenKind) -> bool {
-        self.nth(0).kind == kind
+        self.current_token().kind == kind
     }
 
     fn eat(&mut self, kind: TokenKind) -> bool {
@@ -116,14 +123,17 @@ impl<'src> Parser<'src> {
             return;
         }
 
-        // TODO: Error reporting.
-        eprintln!("expected: {kind}");
+        let found = self.current_token();
+        self.errors.push(SyntaxError::Unexpected {
+            expected: ExpectedInput::Token(kind),
+            found: found.kind,
+            span: found.span,
+        })
     }
 
-    fn advance_with_error(&mut self, error: &str) {
+    fn advance_with_error(&mut self, error: SyntaxError) {
         let m = self.open();
-        // TODO: Error reporting.
-        eprintln!("{error}");
+        self.errors.push(error);
         self.advance();
         self.close(m, TreeKind::Invalid);
     }

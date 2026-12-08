@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::table::{Table, define_table_id};
+use crate::util::{Table, define_table_id};
 
 define_table_id! {
     pub struct TokenId;
@@ -11,8 +11,7 @@ pub type TokenTable = Table<TokenId, Token>;
 #[derive(Debug, Clone, Copy)]
 pub struct Token {
     pub kind: TokenKind,
-    pub start: usize,
-    pub length: usize,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
