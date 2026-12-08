@@ -1,0 +1,36 @@
+Module = (Function ';')*
+
+Function = 'let' Name ':' ParameterList '->' TypeExpression '=' Expression
+
+Parameter = Name ':' TypeExpression
+ParameterList = '(' (Parameter (',' Parameter)* (',')?)? ')'
+ArgumentList = '(' (Expression (',' Expression)* (',')?)? ')'
+
+TypeExpression = TypeName
+
+Expression =
+  Name
+| IntegerLiteral
+| FunctionCall
+| BuiltinCall
+| LocalBinding
+| Assignment
+| Conditional
+| Loop
+| Break
+| Continue
+| Block
+
+IntegerLiteral = 'integer_literal'
+FunctionCall = Name ArgumentList
+BuiltinCall = '#' 'identifier' ArgumentList
+LocalBinding = 'let' Name '=' Expression
+Assignment = 'set' Name '=' Expression
+Conditional = 'if' Expression 'then' Expression 'else' Expression
+Block = '{' Expression (';' Expression)* (';')? '}'
+Loop = 'loop' Expression
+Break = 'break'
+Continue = 'continue'
+
+Name = 'identifier'
+TypeName = 'identifier'
