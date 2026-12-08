@@ -20,6 +20,7 @@ pub enum SyntaxError {
 #[derive(Debug)]
 pub enum ExpectedInput {
     Token(TokenKind),
+    Item,
 }
 
 impl fmt::Display for ExpectedInput {
@@ -27,6 +28,7 @@ impl fmt::Display for ExpectedInput {
         match self {
             ExpectedInput::Token(TokenKind::Invalid) => write!(f, "invalid character"),
             ExpectedInput::Token(token) => write!(f, "{token}"),
+            ExpectedInput::Item => write!(f, "a top-level item"),
         }
     }
 }

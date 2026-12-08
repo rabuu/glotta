@@ -65,6 +65,35 @@ impl<'src> Parser<'src> {
         }
     }
 
+    pub fn parse_module(&mut self) {
+        let mark = self.open();
+
+        while !self.eof() {
+            if self.at(TokenKind::Let) {
+                self.parse_function();
+                self.expect(TokenKind::Semicolon);
+            } else {
+                let found = self.current_token();
+                self.advance_with_error(SyntaxError::Unexpected {
+                    expected: ExpectedInput::Item,
+                    found: found.kind,
+                    span: found.span,
+                });
+            }
+        }
+
+        self.close(mark, TreeKind::Module);
+    }
+
+    pub fn parse_function(&mut self) {
+        assert!(self.at(TokenKind::Let));
+        let mark = self.open();
+
+        todo!();
+
+        self.close(mark, TreeKind::Function);
+    }
+
     fn open(&mut self) -> MarkOpened {
         let event_index = self.events.len();
         self.events.push(Event::Open {
