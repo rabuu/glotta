@@ -1,9 +1,20 @@
 use std::collections::VecDeque;
 use std::str::Chars;
 
-use crate::syntax::token::{Token, TokenKind};
+use crate::syntax::token::{Token, TokenKind, TokenTable};
 
-pub struct Lexer<'src> {
+pub fn lex(source: &str) -> TokenTable {
+    let mut lexer = Lexer::new(source);
+    let mut tokens = TokenTable::new();
+
+    while let Some(token) = lexer.next_token() {
+        tokens.insert(token);
+    }
+
+    tokens
+}
+
+struct Lexer<'src> {
     source: &'src str,
     chars: Chars<'src>,
     lookahead: VecDeque<char>,
@@ -18,14 +29,6 @@ impl<'src> Lexer<'src> {
             lookahead: VecDeque::new(),
             pos: 0,
         }
-    }
-
-    pub fn source(&self) -> &'src str {
-        self.source
-    }
-
-    pub fn source_length(&self) -> usize {
-        self.source.len()
     }
 
     pub fn next_token(&mut self) -> Option<Token> {

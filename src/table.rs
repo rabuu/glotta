@@ -26,13 +26,20 @@ macro_rules! define_table_id {
 
 pub(crate) use define_table_id;
 
-#[derive(Default, Clone, PartialEq, Eq)]
-pub struct Table<I: TableId, T> {
+#[derive(Clone, PartialEq, Eq)]
+pub struct Table<I, T> {
     inner: Vec<T>,
     _id: PhantomData<I>,
 }
 
 impl<I: TableId, T> Table<I, T> {
+    pub fn new() -> Self {
+        Self {
+            inner: Vec::new(),
+            _id: PhantomData,
+        }
+    }
+
     pub fn insert(&mut self, value: T) -> I {
         let id = self.next_id();
         self.inner.push(value);
