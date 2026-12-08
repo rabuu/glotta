@@ -70,8 +70,8 @@ impl<'src> Parser<'src> {
         MarkOpened { event_index }
     }
 
-    fn close(&mut self, m: MarkOpened, kind: TreeKind) {
-        self.events[m.event_index] = Event::Open { kind };
+    fn close(&mut self, mark: MarkOpened, kind: TreeKind) {
+        self.events[mark.event_index] = Event::Open { kind };
         self.events.push(Event::Close);
     }
 
