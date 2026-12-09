@@ -1,18 +1,20 @@
 use std::path::PathBuf;
-use std::process::Command;
+// use std::process::Command;
 use std::{fs, io};
 
 use miette::Diagnostic;
 use thiserror::Error;
 use tracing::info;
 
-use crate::codegen::codegen;
-use crate::elaboration::{ElaborationError, SymbolTable, elaborate};
-use crate::lexing::Lexer;
-use crate::lowering::lower;
-use crate::parsing::{ParsingError, parse};
-use crate::span::{SourcePosition, Span};
-use crate::{asm, ast, tacky};
+// use crate::codegen::codegen;
+// use crate::elaboration::{ElaborationError, SymbolTable, elaborate};
+// use crate::lowering::lower;
+use crate::syntax::SyntaxError;
+use crate::syntax::cst;
+use crate::syntax::lexing::lex;
+use crate::syntax::parsing::parse;
+use crate::syntax::token::TokenTable;
+use crate::util::{SourcePosition, Span};
 
 type Result<T> = std::result::Result<T, DriverError>;
 
@@ -23,24 +25,24 @@ pub enum DriverError {
 
     #[error(transparent)]
     #[diagnostic(transparent)]
-    Parsing(#[from] ParsingError),
+    Syntax(#[from] SyntaxError),
 
-    #[error(transparent)]
-    #[diagnostic(transparent)]
-    Elaboration(#[from] ElaborationError),
-
-    #[error("Running `nasm -f elf64 {assembly_path} -o {object_path}` failed.")]
-    Nasm {
-        assembly_path: PathBuf,
-        object_path: PathBuf,
-    },
-
-    #[error("Running `cc {object_path} -o {executable_path}` failed.")]
-    Cc {
-        object_path: PathBuf,
-        executable_path: PathBuf,
-    },
-
+    // #[error(transparent)]
+    // #[diagnostic(transparent)]
+    // Elaboration(#[from] ElaborationError),
+    //
+    // #[error("Running `nasm -f elf64 {assembly_path} -o {object_path}` failed.")]
+    // Nasm {
+    //     assembly_path: PathBuf,
+    //     object_path: PathBuf,
+    // },
+    //
+    // #[error("Running `cc {object_path} -o {executable_path}` failed.")]
+    // Cc {
+    //     object_path: PathBuf,
+    //     executable_path: PathBuf,
+    // },
+    //
     #[error("The input path '{path}' is invalid.")]
     InvalidInputPath { path: PathBuf },
 
@@ -69,138 +71,141 @@ impl Driver {
         &self.source
     }
 
-    pub fn lexer<'src>(&'src self) -> Lexer<'src> {
-        Lexer::new(&self.source)
+    pub fn tokens(&self) -> TokenTable {
+        info!("lex '{}'", self.input_path.display());
+        lex(&self.source)
     }
 
-    pub fn ast(&self) -> Result<ast::Program> {
+    pub fn cst<'src>(&'src self) -> cst::Module<'src> {
+        let tokens = self.tokens();
+
         info!("parse '{}'", self.input_path.display());
-        let lexer = self.lexer();
-        parse(lexer).map_err(DriverError::Parsing)
+        let (module, _) = parse(&self.source, tokens);
+        module
     }
 
-    pub fn elaborated_ast(&self) -> Result<(ast::Program, SymbolTable)> {
-        let mut ast = self.ast()?;
-
-        info!("elaborate '{}'", self.input_path.display());
-        let symbol_table = elaborate(&mut ast).map_err(DriverError::Elaboration)?;
-        Ok((ast, symbol_table))
-    }
-
-    pub fn tacky(&self) -> Result<tacky::Program> {
-        let (ast, _) = self.elaborated_ast()?;
-
-        info!("lower '{}' to TACKY", self.input_path.display());
-        let tacky = lower(&ast);
-        Ok(tacky)
-    }
-
-    pub fn assembly(&self) -> Result<asm::Program> {
-        let tacky = self.tacky()?;
-
-        info!("codegen '{}'", self.input_path.display());
-        let asm = codegen(&tacky);
-        Ok(asm)
-    }
-
-    pub fn assembly_to_file(&self, assembly_path: Option<PathBuf>) -> Result<PathBuf> {
-        let assembly_path = match assembly_path {
-            Some(path) => path,
-            None => self.default_output_path(OutputFormat::Assembly)?,
-        };
-
-        let asm = self.assembly()?;
-
-        info!(
-            "emit assembly from '{}' to '{}'",
-            self.input_path.display(),
-            assembly_path.display()
-        );
-
-        let file = fs::File::create(&assembly_path)?;
-        let writer = io::BufWriter::new(file);
-        let emitter = asm::Emitter::new(writer);
-        emitter.emit(&asm)?;
-
-        Ok(assembly_path)
-    }
-
-    pub fn object_to_file(
-        &self,
-        object_path: Option<PathBuf>,
-        keep_build_artifacts: bool,
-    ) -> Result<PathBuf> {
-        let object_path = match object_path {
-            Some(path) => path,
-            None => self.default_output_path(OutputFormat::Object)?,
-        };
-
-        let assembly_path = self.assembly_to_file(None)?;
-
-        info!(
-            "assemble '{}' to '{}' with `nasm`",
-            assembly_path.display(),
-            object_path.display()
-        );
-
-        let status = Command::new("nasm")
-            .args(["-f", "elf64"])
-            .arg(&assembly_path)
-            .arg("-o")
-            .arg(&object_path)
-            .status()?;
-
-        if !status.success() {
-            return Err(DriverError::Nasm {
-                assembly_path,
-                object_path,
-            });
-        }
-
-        if !keep_build_artifacts {
-            fs::remove_file(&assembly_path)?;
-        }
-
-        Ok(object_path)
-    }
-
-    pub fn executable_to_file(
-        &self,
-        executable_path: Option<PathBuf>,
-        keep_build_artifacts: bool,
-    ) -> Result<PathBuf> {
-        let executable_path = match executable_path {
-            Some(path) => path,
-            None => self.default_output_path(OutputFormat::Executable)?,
-        };
-
-        let object_path = self.object_to_file(None, keep_build_artifacts)?;
-
-        info!(
-            "link '{}' to '{}' with `cc`",
-            object_path.display(),
-            executable_path.display()
-        );
-
-        let status = Command::new("cc")
-            .arg(&object_path)
-            .arg("-o")
-            .arg(&executable_path)
-            .status()?;
-
-        if !status.success() {
-            return Err(DriverError::Cc {
-                object_path,
-                executable_path,
-            });
-        }
-
-        if !keep_build_artifacts {
-            fs::remove_file(&object_path)?;
-        }
-
-        Ok(executable_path)
-    }
+    // pub fn elaborated_ast(&self) -> Result<(ast::Program, SymbolTable)> {
+    //     let mut ast = self.ast()?;
+    //
+    //     info!("elaborate '{}'", self.input_path.display());
+    //     let symbol_table = elaborate(&mut ast).map_err(DriverError::Elaboration)?;
+    //     Ok((ast, symbol_table))
+    // }
+    //
+    // pub fn tacky(&self) -> Result<tacky::Program> {
+    //     let (ast, _) = self.elaborated_ast()?;
+    //
+    //     info!("lower '{}' to TACKY", self.input_path.display());
+    //     let tacky = lower(&ast);
+    //     Ok(tacky)
+    // }
+    //
+    // pub fn assembly(&self) -> Result<asm::Program> {
+    //     let tacky = self.tacky()?;
+    //
+    //     info!("codegen '{}'", self.input_path.display());
+    //     let asm = codegen(&tacky);
+    //     Ok(asm)
+    // }
+    //
+    // pub fn assembly_to_file(&self, assembly_path: Option<PathBuf>) -> Result<PathBuf> {
+    //     let assembly_path = match assembly_path {
+    //         Some(path) => path,
+    //         None => self.default_output_path(OutputFormat::Assembly)?,
+    //     };
+    //
+    //     let asm = self.assembly()?;
+    //
+    //     info!(
+    //         "emit assembly from '{}' to '{}'",
+    //         self.input_path.display(),
+    //         assembly_path.display()
+    //     );
+    //
+    //     let file = fs::File::create(&assembly_path)?;
+    //     let writer = io::BufWriter::new(file);
+    //     let emitter = asm::Emitter::new(writer);
+    //     emitter.emit(&asm)?;
+    //
+    //     Ok(assembly_path)
+    // }
+    //
+    // pub fn object_to_file(
+    //     &self,
+    //     object_path: Option<PathBuf>,
+    //     keep_build_artifacts: bool,
+    // ) -> Result<PathBuf> {
+    //     let object_path = match object_path {
+    //         Some(path) => path,
+    //         None => self.default_output_path(OutputFormat::Object)?,
+    //     };
+    //
+    //     let assembly_path = self.assembly_to_file(None)?;
+    //
+    //     info!(
+    //         "assemble '{}' to '{}' with `nasm`",
+    //         assembly_path.display(),
+    //         object_path.display()
+    //     );
+    //
+    //     let status = Command::new("nasm")
+    //         .args(["-f", "elf64"])
+    //         .arg(&assembly_path)
+    //         .arg("-o")
+    //         .arg(&object_path)
+    //         .status()?;
+    //
+    //     if !status.success() {
+    //         return Err(DriverError::Nasm {
+    //             assembly_path,
+    //             object_path,
+    //         });
+    //     }
+    //
+    //     if !keep_build_artifacts {
+    //         fs::remove_file(&assembly_path)?;
+    //     }
+    //
+    //     Ok(object_path)
+    // }
+    //
+    // pub fn executable_to_file(
+    //     &self,
+    //     executable_path: Option<PathBuf>,
+    //     keep_build_artifacts: bool,
+    // ) -> Result<PathBuf> {
+    //     let executable_path = match executable_path {
+    //         Some(path) => path,
+    //         None => self.default_output_path(OutputFormat::Executable)?,
+    //     };
+    //
+    //     let object_path = self.object_to_file(None, keep_build_artifacts)?;
+    //
+    //     info!(
+    //         "link '{}' to '{}' with `cc`",
+    //         object_path.display(),
+    //         executable_path.display()
+    //     );
+    //
+    //     let status = Command::new("cc")
+    //         .arg(&object_path)
+    //         .arg("-o")
+    //         .arg(&executable_path)
+    //         .status()?;
+    //
+    //     if !status.success() {
+    //         return Err(DriverError::Cc {
+    //             object_path,
+    //             executable_path,
+    //         });
+    //     }
+    //
+    //     if !keep_build_artifacts {
+    //         fs::remove_file(&object_path)?;
+    //     }
+    //
+    //     Ok(executable_path)
+    // }
 
     pub fn to_report(&self, error: DriverError) -> miette::Report {
         let error: miette::Error = error.into();

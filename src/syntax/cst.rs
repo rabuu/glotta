@@ -9,6 +9,7 @@ define_table_id! {
 
 pub type TreeTable = Table<TreeId, Tree>;
 
+#[derive(Debug)]
 pub struct Module<'src> {
     pub source: &'src str,
     pub tokens: TokenTable,
@@ -16,6 +17,7 @@ pub struct Module<'src> {
     pub root: TreeId,
 }
 
+#[derive(Debug)]
 pub struct Tree {
     pub kind: TreeKind,
     pub children: Vec<Child>,
@@ -76,6 +78,7 @@ impl fmt::Display for TreeKind {
     }
 }
 
+#[derive(Debug)]
 pub enum Child {
     Token(TokenId),
     Tree(TreeId),

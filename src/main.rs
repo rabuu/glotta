@@ -1,15 +1,14 @@
+use std::fmt;
 use std::path::PathBuf;
-use std::{fmt, io};
 
 use clap::{Parser, Subcommand, ValueEnum};
-use miette::IntoDiagnostic;
+// use miette::IntoDiagnostic;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
 use glotta::driver::Driver;
-use glotta::span::SourcePosition;
-use glotta::token::TokenStream;
-use glotta::{asm, ast, tacky};
+use glotta::util::SourcePosition;
+// use glotta::{asm, ast, tacky};
 
 #[derive(Debug, Parser)]
 #[clap(version, about = None, long_about = None)]
@@ -79,20 +78,20 @@ impl fmt::Display for CliOutputFormat {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum CliDebugStage {
-    #[value(alias = "lex", alias = "tokens")]
-    Lexing,
+    #[value(alias = "tok")]
+    Tokens,
 
-    #[value(alias = "parse", alias = "ast")]
-    Parsing,
-
-    #[value(alias = "elab")]
-    Elaboration,
-
-    #[value(alias = "tac")]
-    Tacky,
-
-    #[value(alias = "asm")]
-    Assembly,
+    #[value(alias = "syntax")]
+    Cst,
+    //
+    // #[value(alias = "elab")]
+    // Elaboration,
+    //
+    // #[value(alias = "tac")]
+    // Tacky,
+    //
+    // #[value(alias = "asm")]
+    // Assembly,
 }
 
 fn main() {
@@ -118,23 +117,23 @@ fn run(cli: CliArgs) -> miette::Result<()> {
         } => {
             let driver = Driver::new(input).map_err(miette::Report::from)?;
 
-            match format {
-                CliOutputFormat::Assembly => driver.assembly_to_file(output),
-                CliOutputFormat::Object => driver.object_to_file(output, keep_build_artifacts),
-                CliOutputFormat::Executable => {
-                    driver.executable_to_file(output, keep_build_artifacts)
-                }
-            }
-            .map_err(|err| driver.to_report(err))?;
+            // match format {
+            //     CliOutputFormat::Assembly => driver.assembly_to_file(output),
+            //     CliOutputFormat::Object => driver.object_to_file(output, keep_build_artifacts),
+            //     CliOutputFormat::Executable => {
+            //         driver.executable_to_file(output, keep_build_artifacts)
+            //     }
+            // }
+            // .map_err(|err| driver.to_report(err))?;
 
             Ok(())
         }
         CliCommand::Debug { stage: mode, input } => {
             let driver = Driver::new(input).map_err(miette::Report::from)?;
             match mode {
-                CliDebugStage::Lexing => {
-                    let lexer = driver.lexer();
-                    for token in TokenStream::new(lexer, vec![]) {
+                CliDebugStage::Tokens => {
+                    let tokens = driver.tokens();
+                    for token in tokens.inner() {
                         fn display_source_position(pos: Option<SourcePosition>) -> String {
                             match pos {
                                 Some(pos) => pos.to_string(),
@@ -152,36 +151,34 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                     }
                     Ok(())
                 }
-                CliDebugStage::Parsing => {
-                    let ast = driver.ast().map_err(|err| driver.to_report(err))?;
-                    let stdout = io::stdout().lock();
-                    let writer = io::BufWriter::new(stdout);
-                    let emitter = ast::Emitter::new(writer);
-                    emitter.emit(&ast).into_diagnostic()
-                }
-                CliDebugStage::Elaboration => {
-                    let (ast, symbol_table) = driver
-                        .elaborated_ast()
-                        .map_err(|err| driver.to_report(err))?;
-                    let stdout = io::stdout().lock();
-                    let writer = io::BufWriter::new(stdout);
-                    let emitter = ast::Emitter::new(writer).with_symbol_table(symbol_table);
-                    emitter.emit(&ast).into_diagnostic()
-                }
-                CliDebugStage::Tacky => {
-                    let tacky = driver.tacky().map_err(|err| driver.to_report(err))?;
-                    let stdout = io::stdout().lock();
-                    let writer = io::BufWriter::new(stdout);
-                    let emitter = tacky::Emitter::new(writer);
-                    emitter.emit(&tacky).into_diagnostic()
-                }
-                CliDebugStage::Assembly => {
-                    let asm = driver.assembly().map_err(|err| driver.to_report(err))?;
-                    let stdout = io::stdout().lock();
-                    let writer = io::BufWriter::new(stdout);
-                    let emitter = asm::Emitter::new(writer);
-                    emitter.emit(&asm).into_diagnostic()
-                }
+                CliDebugStage::Cst => {
+                    let cst = driver.cst();
+                    println!("{cst:#?}");
+                    Ok(())
+                } //
+                  // CliDebugStage::Elaboration => {
+                  //     let (ast, symbol_table) = driver
+                  //         .elaborated_ast()
+                  //         .map_err(|err| driver.to_report(err))?;
+                  //     let stdout = io::stdout().lock();
+                  //     let writer = io::BufWriter::new(stdout);
+                  //     let emitter = ast::Emitter::new(writer).with_symbol_table(symbol_table);
+                  //     emitter.emit(&ast).into_diagnostic()
+                  // }
+                  // CliDebugStage::Tacky => {
+                  //     let tacky = driver.tacky().map_err(|err| driver.to_report(err))?;
+                  //     let stdout = io::stdout().lock();
+                  //     let writer = io::BufWriter::new(stdout);
+                  //     let emitter = tacky::Emitter::new(writer);
+                  //     emitter.emit(&tacky).into_diagnostic()
+                  // }
+                  // CliDebugStage::Assembly => {
+                  //     let asm = driver.assembly().map_err(|err| driver.to_report(err))?;
+                  //     let stdout = io::stdout().lock();
+                  //     let writer = io::BufWriter::new(stdout);
+                  //     let emitter = asm::Emitter::new(writer);
+                  //     emitter.emit(&asm).into_diagnostic()
+                  // }
             }
         }
     }

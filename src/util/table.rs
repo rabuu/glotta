@@ -26,7 +26,7 @@ macro_rules! define_table_id {
 
 pub(crate) use define_table_id;
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table<I, T> {
     inner: Vec<T>,
     _id: PhantomData<I>,
