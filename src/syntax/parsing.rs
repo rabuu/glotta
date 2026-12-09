@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use crate::syntax::cst::{Child, Module, Tree, TreeId, TreeKind, TreeTable};
 use crate::syntax::error::{ExpectedInput, SyntaxError};
-use crate::syntax::token::{Token, TokenId, TokenKind, TokenTable};
+use crate::syntax::token::{Token, TokenId, TokenKind as Tok, TokenTable};
 use crate::util::TableId;
 
 pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> Module<'src> {
@@ -69,9 +69,9 @@ impl<'src> Parser<'src> {
         let mark = self.open();
 
         while !self.eof() {
-            if self.at(TokenKind::Let) {
+            if self.at(Tok::Let) {
                 self.parse_function();
-                self.expect(TokenKind::Semicolon);
+                self.expect(Tok::Semicolon);
             } else {
                 let found = self.current_token();
                 self.advance_with_error(SyntaxError::Unexpected {
@@ -86,12 +86,72 @@ impl<'src> Parser<'src> {
     }
 
     pub fn parse_function(&mut self) {
-        assert!(self.at(TokenKind::Let));
+        assert!(self.at(Tok::Let));
         let mark = self.open();
 
-        todo!();
+        self.expect(Tok::Let);
+        self.expect(Tok::Identifier);
+
+        if self.at(Tok::ParenL) {
+            self.parse_parameter_list();
+        } else {
+            let found = self.current_token();
+            self.advance_with_error(SyntaxError::Unexpected {
+                expected: ExpectedInput::ParameterList,
+                found: found.kind,
+                span: found.span,
+            });
+        }
+
+        if self.eat(Tok::Arrow) {
+            self.parse_type_expression();
+        }
+
+        self.expect(Tok::Equals);
+
+        self.parse_expression();
 
         self.close(mark, TreeKind::Function);
+    }
+
+    fn parse_parameter_list(&mut self) {
+        assert!(self.at(Tok::ParenL));
+        let mark = self.open();
+
+        self.expect_because(Tok::ParenL, ExpectedInput::ParameterList);
+
+        while !self.at(Tok::ParenR) && !self.eof() {
+            if self.at(Tok::Identifier) {
+                self.parse_identifier();
+            } else {
+                break;
+            }
+        }
+
+        self.expect(Tok::ParenR);
+
+        self.close(mark, TreeKind::ParameterList);
+    }
+
+    fn parse_parameter(&mut self) {
+        assert!(self.at(Tok::Identifier));
+        let mark = self.open();
+
+        self.expect_because(Tok::Identifier, ExpectedInput::Parameter);
+        self.expect(Tok::Colon);
+        self.parse_type_expression();
+
+        if !self.at(Tok::ParenR) {
+            self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
+        }
+
+        self.close(mark, TreeKind::ParameterList);
+    }
+
+    fn parse_type_expression(&mut self) {
+        let mark = self.open();
+        self.expect_because(Tok::Identifier, ExpectedInput::TypeExpression);
+        self.close(mark, TreeKind::TypeExpression);
     }
 
     fn open(&mut self) -> MarkOpened {
@@ -134,11 +194,11 @@ impl<'src> Parser<'src> {
         self.peek(0)
     }
 
-    fn at(&self, kind: TokenKind) -> bool {
+    fn at(&self, kind: Tok) -> bool {
         self.current_token().kind == kind
     }
 
-    fn eat(&mut self, kind: TokenKind) -> bool {
+    fn eat(&mut self, kind: Tok) -> bool {
         if self.at(kind) {
             self.advance();
             true
@@ -147,17 +207,21 @@ impl<'src> Parser<'src> {
         }
     }
 
-    fn expect(&mut self, kind: TokenKind) {
+    fn expect_because(&mut self, kind: Tok, reason: ExpectedInput) {
         if self.eat(kind) {
             return;
         }
 
         let found = self.current_token();
         self.errors.push(SyntaxError::Unexpected {
-            expected: ExpectedInput::Token(kind),
+            expected: reason,
             found: found.kind,
             span: found.span,
         })
+    }
+
+    fn expect(&mut self, kind: Tok) {
+        self.expect_because(kind, ExpectedInput::Token(kind));
     }
 
     fn advance_with_error(&mut self, error: SyntaxError) {

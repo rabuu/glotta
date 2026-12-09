@@ -21,6 +21,10 @@ pub enum SyntaxError {
 pub enum ExpectedInput {
     Token(TokenKind),
     Item,
+    Parameter,
+    ParameterList,
+    CommaOrEnd,
+    TypeExpression,
 }
 
 impl fmt::Display for ExpectedInput {
@@ -29,6 +33,10 @@ impl fmt::Display for ExpectedInput {
             ExpectedInput::Token(TokenKind::Invalid) => write!(f, "invalid character"),
             ExpectedInput::Token(token) => write!(f, "{token}"),
             ExpectedInput::Item => write!(f, "a top-level item"),
+            ExpectedInput::Parameter => write!(f, "parameter"),
+            ExpectedInput::ParameterList => write!(f, "parameter list"),
+            ExpectedInput::CommaOrEnd => write!(f, "comma or end of list"),
+            ExpectedInput::TypeExpression => write!(f, "type expression"),
         }
     }
 }
