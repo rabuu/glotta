@@ -7,8 +7,10 @@ use crate::syntax::error::{ExpectedInput, SyntaxError};
 use crate::syntax::token::{Token, TokenId, TokenKind as Tok, TokenTable};
 use crate::util::TableId;
 
-pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> Module<'src> {
-    let events: Vec<Event> = Vec::new();
+pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> (Module<'src>, Vec<SyntaxError>) {
+    let mut parser = Parser::new(source, tokens);
+    parser.parse_module();
+    let (events, errors) = parser.finish();
 
     let mut builder = ModuleBuilder::new(tokens);
     for event in events {
@@ -19,7 +21,8 @@ pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> Module<'src> {
         }
     }
 
-    builder.finish(source)
+    let module = builder.finish(source);
+    (module, errors)
 }
 
 const FULL_FUEL: usize = 256;
@@ -63,6 +66,10 @@ impl<'src> Parser<'src> {
             errors: Vec::new(),
             fuel: Cell::new(FULL_FUEL),
         }
+    }
+
+    pub fn finish(self) -> (Vec<Event>, Vec<SyntaxError>) {
+        (self.events, self.errors)
     }
 
     pub fn parse_module(&mut self) {
