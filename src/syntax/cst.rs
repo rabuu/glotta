@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::syntax::token::{TokenId, TokenTable};
 use crate::util::{Table, define_table_id};
 
@@ -45,6 +47,32 @@ pub enum TreeKind {
     TypeName,
 
     Invalid,
+}
+
+impl fmt::Display for TreeKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            TreeKind::Module => write!(f, "module"),
+            TreeKind::Function => write!(f, "function"),
+            TreeKind::Parameter => write!(f, "parameter"),
+            TreeKind::ParameterList => write!(f, "parameter list"),
+            TreeKind::ArgumentList => write!(f, "argument list"),
+            TreeKind::TypeExpression => write!(f, "type expression"),
+            TreeKind::IntegerLiteral => write!(f, "integer literal"),
+            TreeKind::FunctionCall => write!(f, "function call"),
+            TreeKind::BuiltinCall => write!(f, "builtin call"),
+            TreeKind::LocalBinding => write!(f, "local `let` binding"),
+            TreeKind::Assignment => write!(f, "`set` assignment"),
+            TreeKind::Conditional => write!(f, "conditional expression"),
+            TreeKind::Block => write!(f, "block"),
+            TreeKind::Loop => write!(f, "loop"),
+            TreeKind::Break => write!(f, "break"),
+            TreeKind::Continue => write!(f, "continue"),
+            TreeKind::Name => write!(f, "name"),
+            TreeKind::TypeName => write!(f, "type name"),
+            TreeKind::Invalid => write!(f, "invalid tree"),
+        }
+    }
 }
 
 pub enum Child {
