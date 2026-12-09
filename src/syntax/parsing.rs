@@ -115,6 +115,9 @@ impl<'src> Parser<'src> {
     }
 
     fn parse_parameter_list(&mut self) {
+        const PARAMETER_LIST_RECOVERY: &[Tok] =
+            &[Tok::Arrow, Tok::Equals, Tok::Semicolon, Tok::Let];
+
         assert!(self.at(Tok::ParenL));
         let mark = self.open();
 
@@ -123,6 +126,8 @@ impl<'src> Parser<'src> {
         while !self.at(Tok::ParenR) && !self.eof() {
             if self.at(Tok::Identifier) {
                 self.parse_parameter();
+            } else if self.at_any(PARAMETER_LIST_RECOVERY) {
+                break;
             } else {
                 let found = self.current_token();
                 self.advance_with_error(SyntaxError::Unexpected {
@@ -234,13 +239,27 @@ impl<'src> Parser<'src> {
     }
 
     fn parse_argument_list(&mut self) {
+        const ARGUMENT_LIST_RECOVERY: &[Tok] = &[Tok::Semicolon, Tok::CurlyR, Tok::Then, Tok::Else];
+
         assert!(self.at(Tok::ParenL));
         let mark = self.open();
 
         self.expect_because(Tok::ParenL, ExpectedInput::Tree(TreeKind::ArgumentList));
 
         while !self.at(Tok::ParenR) && !self.eof() {
-            self.parse_expression();
+            if self.at_expression_start() {
+                self.parse_expression();
+            } else if self.at_any(ARGUMENT_LIST_RECOVERY) {
+                break;
+            } else {
+                let found = self.current_token();
+                self.advance_with_error(SyntaxError::Unexpected {
+                    expected: ExpectedInput::Expression,
+                    found: found.kind,
+                    span: found.span,
+                });
+                continue;
+            }
 
             if !self.at(Tok::ParenR) {
                 self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
@@ -297,7 +316,19 @@ impl<'src> Parser<'src> {
         self.expect(Tok::CurlyL);
 
         loop {
-            self.parse_expression();
+            if self.at_expression_start() {
+                self.parse_expression();
+            } else if self.at(Tok::CurlyR) || self.eof() {
+                break;
+            } else {
+                let found = self.current_token();
+                self.advance_with_error(SyntaxError::Unexpected {
+                    expected: ExpectedInput::Expression,
+                    found: found.kind,
+                    span: found.span,
+                });
+                continue;
+            }
 
             if !self.eat(Tok::Semicolon) || self.at(Tok::CurlyR) {
                 break;
@@ -376,6 +407,27 @@ impl<'src> Parser<'src> {
 
     fn at(&self, kind: Tok) -> bool {
         self.current_token().kind == kind
+    }
+
+    fn at_any(&self, kinds: &[Tok]) -> bool {
+        kinds.contains(&self.current_token().kind)
+    }
+
+    fn at_expression_start(&self) -> bool {
+        const EXPRESSION_FIRST: &[Tok] = &[
+            Tok::IntegerLiteral,
+            Tok::Hash,
+            Tok::Identifier,
+            Tok::Let,
+            Tok::Set,
+            Tok::If,
+            Tok::CurlyL,
+            Tok::Loop,
+            Tok::Break,
+            Tok::Continue,
+        ];
+
+        self.at_any(EXPRESSION_FIRST)
     }
 
     fn eat(&mut self, kind: Tok) -> bool {
