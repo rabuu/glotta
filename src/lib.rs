@@ -5,7 +5,6 @@ pub mod driver;
 pub mod elaboration;
 pub mod emitter;
 pub mod lowering;
-pub mod parsing;
 pub mod syntax;
 pub mod tacky;
 pub mod typ;
