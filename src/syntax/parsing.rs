@@ -100,16 +100,11 @@ impl<'src> Parser<'src> {
         self.expect(Tok::Identifier);
         self.expect(Tok::Colon);
 
-        if self.at(Tok::ParenL) {
-            self.parse_parameter_list();
-        } else {
-            let found = self.current_token();
-            self.advance_with_error(SyntaxError::Unexpected {
-                expected: ExpectedInput::Tree(TreeKind::ParameterList),
-                found: found.kind,
-                span: found.span,
-            });
-        }
+        self.parse_or_skip(
+            Tok::ParenL,
+            TreeKind::ParameterList,
+            Self::parse_parameter_list,
+        );
 
         self.expect(Tok::Arrow);
         self.parse_type_expression();
@@ -129,7 +124,12 @@ impl<'src> Parser<'src> {
             if self.at(Tok::Identifier) {
                 self.parse_parameter();
             } else {
-                break;
+                let found = self.current_token();
+                self.advance_with_error(SyntaxError::Unexpected {
+                    expected: ExpectedInput::Tree(TreeKind::Parameter),
+                    found: found.kind,
+                    span: found.span,
+                });
             }
         }
 
@@ -214,16 +214,11 @@ impl<'src> Parser<'src> {
         self.expect(Tok::Hash);
         self.expect(Tok::Identifier);
 
-        if self.at(Tok::ParenL) {
-            self.parse_argument_list();
-        } else {
-            let found = self.current_token();
-            self.advance_with_error(SyntaxError::Unexpected {
-                expected: ExpectedInput::Tree(TreeKind::ArgumentList),
-                found: found.kind,
-                span: found.span,
-            });
-        }
+        self.parse_or_skip(
+            Tok::ParenL,
+            TreeKind::ArgumentList,
+            Self::parse_argument_list,
+        );
 
         self.close(mark, TreeKind::BuiltinCall);
     }
@@ -304,7 +299,7 @@ impl<'src> Parser<'src> {
         loop {
             self.parse_expression();
 
-            if !self.eat(Tok::Semicolon) {
+            if !self.eat(Tok::Semicolon) || self.at(Tok::CurlyR) {
                 break;
             }
         }
@@ -407,6 +402,19 @@ impl<'src> Parser<'src> {
 
     fn expect(&mut self, kind: Tok) {
         self.expect_because(kind, ExpectedInput::Token(kind));
+    }
+
+    fn parse_or_skip(&mut self, starts_with: Tok, tree: TreeKind, parse: impl FnOnce(&mut Self)) {
+        if self.at(starts_with) {
+            parse(self);
+        } else {
+            let found = self.current_token();
+            self.advance_with_error(SyntaxError::Unexpected {
+                expected: ExpectedInput::Tree(tree),
+                found: found.kind,
+                span: found.span,
+            });
+        }
     }
 
     fn advance_with_error(&mut self, error: SyntaxError) {
