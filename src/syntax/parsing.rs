@@ -104,7 +104,7 @@ impl<'src> Parser<'src> {
         } else {
             let found = self.current_token();
             self.advance_with_error(SyntaxError::Unexpected {
-                expected: ExpectedInput::ParameterList,
+                expected: ExpectedInput::Tree(TreeKind::ParameterList),
                 found: found.kind,
                 span: found.span,
             });
@@ -125,7 +125,7 @@ impl<'src> Parser<'src> {
         assert!(self.at(Tok::ParenL));
         let mark = self.open();
 
-        self.expect_because(Tok::ParenL, ExpectedInput::ParameterList);
+        self.expect_because(Tok::ParenL, ExpectedInput::Tree(TreeKind::ParameterList));
 
         while !self.at(Tok::ParenR) && !self.eof() {
             if self.at(Tok::Identifier) {
@@ -144,7 +144,7 @@ impl<'src> Parser<'src> {
         assert!(self.at(Tok::Identifier));
         let mark = self.open();
 
-        self.expect_because(Tok::Identifier, ExpectedInput::Parameter);
+        self.expect_because(Tok::Identifier, ExpectedInput::Tree(TreeKind::Parameter));
         self.expect(Tok::Colon);
         self.parse_type_expression();
 
@@ -157,8 +157,17 @@ impl<'src> Parser<'src> {
 
     fn parse_type_expression(&mut self) {
         let mark = self.open();
-        self.expect_because(Tok::Identifier, ExpectedInput::TypeExpression);
+        self.expect_because(
+            Tok::Identifier,
+            ExpectedInput::Tree(TreeKind::TypeExpression),
+        );
         self.close(mark, TreeKind::TypeExpression);
+    }
+
+    fn parse_type_name(&mut self) {
+        let mark = self.open();
+        self.expect_because(Tok::Identifier, ExpectedInput::Tree(TreeKind::TypeName));
+        self.close(mark, TreeKind::TypeName);
     }
 
     fn open(&mut self) -> MarkOpened {

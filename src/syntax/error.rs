@@ -3,6 +3,7 @@ use std::fmt;
 use miette::Diagnostic;
 use thiserror::Error;
 
+use crate::syntax::cst::TreeKind;
 use crate::syntax::token::TokenKind;
 use crate::util::Span;
 
@@ -20,11 +21,9 @@ pub enum SyntaxError {
 #[derive(Debug)]
 pub enum ExpectedInput {
     Token(TokenKind),
+    Tree(TreeKind),
     Item,
-    Parameter,
-    ParameterList,
     CommaOrEnd,
-    TypeExpression,
 }
 
 impl fmt::Display for ExpectedInput {
@@ -32,11 +31,9 @@ impl fmt::Display for ExpectedInput {
         match self {
             ExpectedInput::Token(TokenKind::Invalid) => write!(f, "invalid character"),
             ExpectedInput::Token(token) => write!(f, "{token}"),
+            ExpectedInput::Tree(tree) => write!(f, "{tree}"),
             ExpectedInput::Item => write!(f, "a top-level item"),
-            ExpectedInput::Parameter => write!(f, "parameter"),
-            ExpectedInput::ParameterList => write!(f, "parameter list"),
             ExpectedInput::CommaOrEnd => write!(f, "comma or end of list"),
-            ExpectedInput::TypeExpression => write!(f, "type expression"),
         }
     }
 }
