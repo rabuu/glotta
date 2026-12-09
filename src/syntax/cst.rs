@@ -30,8 +30,6 @@ pub enum TreeKind {
 
     TypeExpression,
 
-    Expression,
-
     IntegerLiteral,
     FunctionCall,
     BuiltinCall,
