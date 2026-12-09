@@ -25,7 +25,7 @@ IntegerLiteral = 'integer_literal'
 FunctionCall = Name ArgumentList
 BuiltinCall = '#' 'identifier' ArgumentList
 LocalBinding = 'let' Name '=' Expression
-Assignment = 'set' Name '=' Expression
+Assignment = 'set' Expression '=' Expression
 Conditional = 'if' Expression 'then' Expression 'else' Expression
 Block = '{' Expression (';' Expression)* (';')? '}'
 Loop = 'loop' Expression

@@ -21,6 +21,7 @@ pub struct Tree {
     pub children: Vec<Child>,
 }
 
+#[derive(Debug)]
 pub enum TreeKind {
     Module,
 

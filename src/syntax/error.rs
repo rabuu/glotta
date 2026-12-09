@@ -23,6 +23,7 @@ pub enum ExpectedInput {
     Token(TokenKind),
     Tree(TreeKind),
     Item,
+    Expression,
     CommaOrEnd,
 }
 
@@ -33,6 +34,7 @@ impl fmt::Display for ExpectedInput {
             ExpectedInput::Token(token) => write!(f, "{token}"),
             ExpectedInput::Tree(tree) => write!(f, "{tree}"),
             ExpectedInput::Item => write!(f, "a top-level item"),
+            ExpectedInput::Expression => write!(f, "an expression"),
             ExpectedInput::CommaOrEnd => write!(f, "comma or end of list"),
         }
     }

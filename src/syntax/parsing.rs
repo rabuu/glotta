@@ -8,7 +8,7 @@ use crate::syntax::token::{Token, TokenId, TokenKind as Tok, TokenTable};
 use crate::util::TableId;
 
 pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> (Module<'src>, Vec<SyntaxError>) {
-    let mut parser = Parser::new(source, tokens);
+    let mut parser = Parser::new(source, &tokens);
     parser.parse_module();
     let (events, errors) = parser.finish();
 
@@ -50,7 +50,7 @@ struct Parser<'src> {
 }
 
 impl<'src> Parser<'src> {
-    pub fn new(source: &'src str, tokens: TokenTable) -> Self {
+    pub fn new(source: &'src str, tokens: &TokenTable) -> Self {
         let tokens = tokens
             .inner()
             .iter()
@@ -98,6 +98,7 @@ impl<'src> Parser<'src> {
 
         self.expect(Tok::Let);
         self.expect(Tok::Identifier);
+        self.expect(Tok::Colon);
 
         if self.at(Tok::ParenL) {
             self.parse_parameter_list();
@@ -110,12 +111,9 @@ impl<'src> Parser<'src> {
             });
         }
 
-        if self.eat(Tok::Arrow) {
-            self.parse_type_expression();
-        }
-
+        self.expect(Tok::Arrow);
+        self.parse_type_expression();
         self.expect(Tok::Equals);
-
         self.parse_expression();
 
         self.close(mark, TreeKind::Function);
@@ -173,6 +171,173 @@ impl<'src> Parser<'src> {
         self.close(mark, TreeKind::TypeName);
     }
 
+    fn parse_expression(&mut self) {
+        match self.current_token().kind {
+            Tok::IntegerLiteral => self.parse_integer_literal(),
+            Tok::Hash => self.parse_builtin_call(),
+            Tok::Identifier => {
+                if self.peek(1).kind == Tok::ParenL {
+                    self.parse_function_call();
+                } else {
+                    self.parse_name();
+                }
+            }
+            Tok::Let => self.parse_local_binding(),
+            Tok::Set => self.parse_assignment(),
+            Tok::If => self.parse_conditional(),
+            Tok::CurlyL => self.parse_block(),
+            Tok::Loop => self.parse_loop(),
+            Tok::Break => self.parse_break(),
+            Tok::Continue => self.parse_continue(),
+            _ => {
+                let found = self.current_token();
+                self.advance_with_error(SyntaxError::Unexpected {
+                    expected: ExpectedInput::Expression,
+                    found: found.kind,
+                    span: found.span,
+                });
+            }
+        }
+    }
+
+    fn parse_integer_literal(&mut self) {
+        assert!(self.at(Tok::IntegerLiteral));
+        let mark = self.open();
+        self.expect(Tok::IntegerLiteral);
+        self.close(mark, TreeKind::IntegerLiteral);
+    }
+
+    fn parse_builtin_call(&mut self) {
+        assert!(self.at(Tok::Hash));
+        let mark = self.open();
+
+        self.expect(Tok::Hash);
+        self.expect(Tok::Identifier);
+
+        if self.at(Tok::ParenL) {
+            self.parse_argument_list();
+        } else {
+            let found = self.current_token();
+            self.advance_with_error(SyntaxError::Unexpected {
+                expected: ExpectedInput::Tree(TreeKind::ArgumentList),
+                found: found.kind,
+                span: found.span,
+            });
+        }
+
+        self.close(mark, TreeKind::BuiltinCall);
+    }
+
+    fn parse_function_call(&mut self) {
+        assert!(self.at(Tok::Identifier) && self.peek(1).kind == Tok::ParenL);
+        let mark = self.open();
+
+        self.parse_name();
+        self.parse_argument_list();
+
+        self.close(mark, TreeKind::FunctionCall);
+    }
+
+    fn parse_argument_list(&mut self) {
+        assert!(self.at(Tok::ParenL));
+        let mark = self.open();
+
+        self.expect_because(Tok::ParenL, ExpectedInput::Tree(TreeKind::ArgumentList));
+
+        while !self.at(Tok::ParenR) && !self.eof() {
+            self.parse_expression();
+
+            if !self.at(Tok::ParenR) {
+                self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
+            }
+        }
+
+        self.expect(Tok::ParenR);
+
+        self.close(mark, TreeKind::ArgumentList);
+    }
+
+    fn parse_local_binding(&mut self) {
+        assert!(self.at(Tok::Let));
+        let mark = self.open();
+
+        self.expect(Tok::Let);
+        self.parse_name();
+        self.expect(Tok::Equals);
+        self.parse_expression();
+
+        self.close(mark, TreeKind::LocalBinding);
+    }
+
+    fn parse_assignment(&mut self) {
+        assert!(self.at(Tok::Set));
+        let mark = self.open();
+
+        self.expect(Tok::Set);
+        self.parse_expression();
+        self.expect(Tok::Equals);
+        self.parse_expression();
+
+        self.close(mark, TreeKind::Assignment);
+    }
+
+    fn parse_conditional(&mut self) {
+        assert!(self.at(Tok::If));
+        let mark = self.open();
+
+        self.expect(Tok::If);
+        self.parse_expression();
+        self.expect(Tok::Then);
+        self.parse_expression();
+        self.expect(Tok::Else);
+        self.parse_expression();
+
+        self.close(mark, TreeKind::Conditional);
+    }
+
+    fn parse_block(&mut self) {
+        assert!(self.at(Tok::CurlyL));
+        let mark = self.open();
+
+        self.expect(Tok::CurlyL);
+
+        loop {
+            self.parse_expression();
+
+            if !self.eat(Tok::Semicolon) {
+                break;
+            }
+        }
+
+        self.expect(Tok::CurlyR);
+
+        self.close(mark, TreeKind::Block);
+    }
+
+    fn parse_loop(&mut self) {
+        assert!(self.at(Tok::Loop));
+        let mark = self.open();
+
+        self.expect(Tok::Loop);
+        self.parse_expression();
+
+        self.close(mark, TreeKind::Loop);
+    }
+
+    fn parse_break(&mut self) {
+        assert!(self.at(Tok::Break));
+        let mark = self.open();
+        self.expect(Tok::Break);
+        self.close(mark, TreeKind::Break);
+    }
+
+    fn parse_continue(&mut self) {
+        assert!(self.at(Tok::Continue));
+        let mark = self.open();
+        self.expect(Tok::Continue);
+        self.close(mark, TreeKind::Continue);
+    }
+
     fn open(&mut self) -> MarkOpened {
         let event_index = self.events.len();
         self.events.push(Event::Open {
@@ -190,6 +355,7 @@ impl<'src> Parser<'src> {
         assert!(!self.eof());
         self.fuel.set(FULL_FUEL);
         self.events.push(Event::Advance);
+        self.next_token += 1;
     }
 
     fn eof(&self) -> bool {
@@ -246,7 +412,9 @@ impl<'src> Parser<'src> {
     fn advance_with_error(&mut self, error: SyntaxError) {
         let m = self.open();
         self.errors.push(error);
-        self.advance();
+        if !self.eof() {
+            self.advance();
+        }
         self.close(m, TreeKind::Invalid);
     }
 }
