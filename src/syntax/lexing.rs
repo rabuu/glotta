@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::str::Chars;
 
 use crate::syntax::token::{Token, TokenKind, TokenTable};
+use crate::util::Span;
 
 pub fn lex(source: &str) -> TokenTable {
     let mut lexer = Lexer::new(source);
@@ -85,12 +86,9 @@ impl<'src> Lexer<'src> {
             _ => TokenKind::Invalid,
         };
 
-        let length = self.span_from(start);
-
         Some(Token {
             kind,
-            start,
-            length,
+            span: self.span_from(start),
         })
     }
 
@@ -112,8 +110,8 @@ impl<'src> Lexer<'src> {
         Some(c)
     }
 
-    fn span_from(&self, start: usize) -> usize {
-        start.saturating_sub(self.pos)
+    fn span_from(&self, start: usize) -> Span {
+        (start..self.pos).into()
     }
 
     fn slice_from(&self, start: usize) -> &'src str {
