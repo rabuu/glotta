@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::util::{Table, define_table_id};
+use crate::util::{Span, Table, define_table_id};
 
 define_table_id! {
     pub struct TokenId;
@@ -89,10 +89,10 @@ impl fmt::Display for TokenKind {
 
 impl Token {
     pub fn eof(source: &str) -> Self {
+        let end = source.len();
         Self {
             kind: TokenKind::Eof,
-            start: source.len(),
-            length: 0,
+            span: Span::from(end..end),
         }
     }
 }
