@@ -145,7 +145,7 @@ impl<'src> Parser<'src> {
             self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
         }
 
-        self.close(mark, TreeKind::ParameterList);
+        self.close(mark, TreeKind::Parameter);
     }
 
     fn parse_type_expression(&mut self) {
