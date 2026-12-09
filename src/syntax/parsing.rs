@@ -129,7 +129,7 @@ impl<'src> Parser<'src> {
 
         while !self.at(Tok::ParenR) && !self.eof() {
             if self.at(Tok::Identifier) {
-                self.parse_identifier();
+                self.parse_name();
             } else {
                 break;
             }
@@ -155,12 +155,15 @@ impl<'src> Parser<'src> {
         self.close(mark, TreeKind::Parameter);
     }
 
+    fn parse_name(&mut self) {
+        let mark = self.open();
+        self.expect_because(Tok::Identifier, ExpectedInput::Tree(TreeKind::Name));
+        self.close(mark, TreeKind::Name);
+    }
+
     fn parse_type_expression(&mut self) {
         let mark = self.open();
-        self.expect_because(
-            Tok::Identifier,
-            ExpectedInput::Tree(TreeKind::TypeExpression),
-        );
+        self.parse_type_name();
         self.close(mark, TreeKind::TypeExpression);
     }
 
