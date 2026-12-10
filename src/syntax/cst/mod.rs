@@ -3,6 +3,11 @@ use std::fmt;
 use crate::syntax::token::{TokenId, TokenTable};
 use crate::util::{Table, define_table_id};
 
+mod builder;
+mod print;
+
+pub use builder::build_cst;
+
 define_table_id! {
     pub struct TreeId;
 }
@@ -23,7 +28,7 @@ pub struct Tree {
     pub children: Vec<Child>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum TreeKind {
     Module,
 
