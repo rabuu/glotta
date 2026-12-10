@@ -13,7 +13,7 @@ impl Module<'_> {
 
     fn print_tree(&self, p: &mut Printer, id: TreeId) {
         let Tree { kind, children } = self.trees.get(id);
-        write!(p, "{kind}").unwrap();
+        write!(p, "[{kind}]").unwrap();
 
         if children.is_empty() {
             return;
