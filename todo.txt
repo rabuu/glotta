@@ -1,3 +1,20 @@
+pipeline:
+- source text
+- (parsing)
+- CST
+- (abstraction)
+- Cor
+- (elaboration on Cor)
+- (lowering)
+- TACKY
+- (codegen)
+- Mach
+- (fixup passes on Mach)
+- (finalization)
+- assembly
+- (emission)
+- NASM output text
+
 syntax:
 - uniform function call syntax: a.foo(b) = foo(a, b)
 - also for types: T.Ptr = Ptr(T)
@@ -8,7 +25,7 @@ type system:
 - tuple types (), (T), (T, U), ...
 - unit type as ()
 - bottom type: Never (simple subtyping)
-- ADTs
+- ADTs (sum variants as distinct types?)
 - pointer / reference types
 - Str, Char, ...
 - slice types
@@ -17,23 +34,19 @@ type system:
 more features:
 - pattern matching
 
-CST compiler stage:
-- tokens --parsing--> CST --desugaring--> AST
-- includes whitespace and comment information
-- simple desugarings
-- use for formatting
-
 module system:
 - file <-> module
+- nested modules (foo/foo.glo as module root?)
 - everything is one compilation unit, circular dependencies allowed
 - qualified identifiers
 - visibility modifiers (@public)
-- think about where modules are assembled (propably in CST)
+- think about where modules are assembled
 
 parametric polymorphism:
-- monomorphization or more like comptime?
+- monomorphization
+- trait bounds like rust?
 
 meta-programming?
 
 notes:
-- perhaps no overloading and only explicit type classes
+- perhaps no overloading and only explicit type classes?
