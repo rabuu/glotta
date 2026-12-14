@@ -1,15 +1,19 @@
 use crate::syntax::cst::{Child, Module, Tree, TreeArena, TreeId, TreeKind};
-use crate::syntax::parsing::Event;
+use crate::syntax::parsing::event::ParsingEvent;
 use crate::syntax::token::{TokenArena, TokenId};
 use crate::util::arena::ArenaId;
 
-pub fn build_cst<'src>(source: &'src str, tokens: TokenArena, events: &[Event]) -> Module<'src> {
+pub fn build_cst<'src>(
+    source: &'src str,
+    tokens: TokenArena,
+    events: &[ParsingEvent],
+) -> Module<'src> {
     let mut builder = CstBuilder::new(tokens);
     for event in events {
         match event {
-            Event::Open { kind } => builder.open(*kind),
-            Event::Close => builder.close(),
-            Event::Advance => builder.advance(),
+            ParsingEvent::Open { kind } => builder.open(*kind),
+            ParsingEvent::Close => builder.close(),
+            ParsingEvent::Advance => builder.advance(),
         }
     }
     builder.finish(source)

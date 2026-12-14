@@ -1,17 +1,19 @@
 // See <https://matklad.github.io/2023/05/21/resilient-ll-parsing-tutorial.html>
 
+pub mod error;
+pub(super) mod event;
+
 use std::cell::Cell;
 
-use miette::Diagnostic;
-use thiserror::Error;
-
 use crate::syntax::cst::{self, TreeKind};
-use crate::syntax::token::{Token, TokenArena, TokenKind};
-use crate::util::span::Span;
+use crate::syntax::token::{Token, TokenArena, TokenKind as Tok};
+
+use error::ExpectedInput;
+pub use error::ParsingError;
+use event::ParsingEvent;
 
 const FULL_FUEL: usize = 256;
 
-type Tok = TokenKind;
 type TokenIndex = usize;
 type EventIndex = usize;
 
@@ -26,43 +28,6 @@ pub fn parse<'src>(
     (module, errors)
 }
 
-#[derive(Debug, Error, Diagnostic)]
-#[error("Expected {expected} but found {found}.")]
-pub struct ParsingError {
-    expected: ExpectedInput,
-    found: TokenKind,
-    #[label]
-    span: Span,
-}
-
-#[derive(Debug)]
-pub enum ExpectedInput {
-    Token(TokenKind),
-    Tree(TreeKind),
-    Item,
-    Expression,
-    CommaOrEnd,
-}
-
-impl std::fmt::Display for ExpectedInput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ExpectedInput::Token(TokenKind::Invalid) => write!(f, "invalid character"),
-            ExpectedInput::Token(token) => write!(f, "{token}"),
-            ExpectedInput::Tree(tree) => write!(f, "{tree}"),
-            ExpectedInput::Item => write!(f, "a top-level item"),
-            ExpectedInput::Expression => write!(f, "an expression"),
-            ExpectedInput::CommaOrEnd => write!(f, "comma or end of list"),
-        }
-    }
-}
-
-pub enum Event {
-    Open { kind: TreeKind },
-    Close,
-    Advance,
-}
-
 struct MarkOpened {
     event_index: EventIndex,
 }
@@ -71,7 +36,7 @@ struct Parser<'src> {
     source: &'src str,
     tokens: Vec<Token>,
     next_token: TokenIndex,
-    events: Vec<Event>,
+    events: Vec<ParsingEvent>,
     errors: Vec<ParsingError>,
     fuel: Cell<usize>,
 }
@@ -95,7 +60,7 @@ impl<'src> Parser<'src> {
         }
     }
 
-    pub fn finish(self) -> (Vec<Event>, Vec<ParsingError>) {
+    pub fn finish(self) -> (Vec<ParsingEvent>, Vec<ParsingError>) {
         (self.events, self.errors)
     }
 
@@ -393,21 +358,21 @@ impl<'src> Parser<'src> {
 
     fn open(&mut self) -> MarkOpened {
         let event_index = self.events.len();
-        self.events.push(Event::Open {
+        self.events.push(ParsingEvent::Open {
             kind: TreeKind::Invalid,
         });
         MarkOpened { event_index }
     }
 
     fn close(&mut self, mark: MarkOpened, kind: TreeKind) {
-        self.events[mark.event_index] = Event::Open { kind };
-        self.events.push(Event::Close);
+        self.events[mark.event_index] = ParsingEvent::Open { kind };
+        self.events.push(ParsingEvent::Close);
     }
 
     fn advance(&mut self) {
         assert!(!self.eof());
         self.fuel.set(FULL_FUEL);
-        self.events.push(Event::Advance);
+        self.events.push(ParsingEvent::Advance);
         self.next_token += 1;
     }
 

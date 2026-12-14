@@ -42,7 +42,7 @@ pub struct Tree {
     pub children: Vec<Child>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TreeKind {
     Module,
 
