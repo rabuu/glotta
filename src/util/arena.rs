@@ -1,11 +1,6 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-pub trait ArenaId: Copy + Eq + Ord + fmt::Debug {
-    fn from_index(index: usize) -> Self;
-    fn index(self) -> usize;
-}
-
 macro_rules! define_arena_id {
     ($(#[$attr:meta])* $vis:vis struct $name:ident;) => {
         $(#[$attr])*
@@ -26,7 +21,12 @@ macro_rules! define_arena_id {
 
 pub(crate) use define_arena_id;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+pub trait ArenaId: Copy + Eq + Ord + fmt::Debug {
+    fn from_index(index: usize) -> Self;
+    fn index(self) -> usize;
+}
+
+#[derive(Debug, Clone)]
 pub struct Arena<T, I> {
     inner: Vec<T>,
     _id: PhantomData<I>,
@@ -74,4 +74,10 @@ impl<T, I: ArenaId> Arena<T, I> {
             .enumerate()
             .map(|(index, value)| (I::from_index(index), value))
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct TotalMap<I, T> {
+    inner: Vec<T>,
+    _id: PhantomData<I>,
 }
