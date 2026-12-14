@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::syntax::token::{TokenId, TokenTable};
-use crate::util::{Table, define_table_id};
+use crate::util::{Span, Table, define_table_id};
 
 mod builder;
 mod print;
@@ -17,6 +17,22 @@ pub struct Module<'src> {
     pub tokens: TokenTable,
     pub trees: TreeTable,
     pub root: TreeId,
+}
+
+impl Module<'_> {
+    pub fn span_of(&self, tree: TreeId) -> Option<Span> {
+        let children = &self.trees.get(tree).children;
+
+        let span_of_child = |child: &Child| match child {
+            Child::Token(token) => Some(self.tokens.get(*token).span),
+            Child::Tree(tree) => self.span_of(*tree),
+        };
+
+        let first = children.iter().find_map(span_of_child);
+        let last = children.iter().rev().find_map(span_of_child);
+
+        Some(first?.join(last?))
+    }
 }
 
 #[derive(Debug)]
