@@ -1,11 +1,4 @@
-// pub mod asm;
-// pub mod ast;
-// pub mod codegen;
+pub mod cor;
 pub mod driver;
-// pub mod elaboration;
-// pub mod emitter;
-// pub mod lowering;
 pub mod syntax;
-// pub mod tacky;
-// pub mod typ;
 pub mod util;
