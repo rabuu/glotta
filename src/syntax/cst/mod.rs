@@ -8,10 +8,7 @@ mod print;
 
 pub use builder::build_cst;
 
-define_table_id! {
-    pub struct TreeId;
-}
-
+define_table_id! { pub struct TreeId; }
 pub type TreeTable = Table<TreeId, Tree>;
 
 #[derive(Debug)]

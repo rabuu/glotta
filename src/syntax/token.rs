@@ -2,10 +2,7 @@ use std::fmt;
 
 use crate::util::{Span, Table, define_table_id};
 
-define_table_id! {
-    pub struct TokenId;
-}
-
+define_table_id! { pub struct TokenId; }
 pub type TokenTable = Table<TokenId, Token>;
 
 #[derive(Debug, Clone, Copy)]
