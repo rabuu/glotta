@@ -1,11 +1,16 @@
 use std::fmt;
+use std::range::Range;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Span {
-    pub inner: std::range::Range<usize>,
+    pub inner: Range<usize>,
 }
 
 impl Span {
+    pub const ZERO: Self = Span {
+        inner: Range { start: 0, end: 0 },
+    };
+
     pub fn join(self, to: Span) -> Span {
         (self.inner.start..to.inner.end).into()
     }
