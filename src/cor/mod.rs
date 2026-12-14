@@ -1,3 +1,6 @@
+mod source_map;
+pub use source_map::{FunctionSourceMap, SourceMap};
+
 use crate::util::arena::{Arena, define_arena_id};
 
 define_arena_id! { pub struct FunctionId; }
