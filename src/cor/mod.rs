@@ -1,20 +1,20 @@
-use crate::util::{Table, define_table_id};
+use crate::util::arena::{Arena, define_arena_id};
 
-define_table_id! { pub struct FunctionId; }
-pub type FunctionTable = Table<FunctionId, Function>;
+define_arena_id! { pub struct FunctionId; }
+pub type FunctionArena = Arena<Function, FunctionId>;
 
-define_table_id! { pub struct BindingNameId; }
-pub type BindingNameTable = Table<BindingNameId, BindingName>;
+define_arena_id! { pub struct BindingNameId; }
+pub type BindingNameArena = Arena<BindingName, BindingNameId>;
 
-define_table_id! { pub struct BoundNameId; }
-pub type BoundNameTable = Table<BoundNameId, BoundName>;
+define_arena_id! { pub struct BoundNameId; }
+pub type BoundNameArena = Arena<BoundName, BoundNameId>;
 
-define_table_id! { pub struct ExpressionId; }
-pub type ExpressionTable = Table<ExpressionId, Expression>;
+define_arena_id! { pub struct ExpressionId; }
+pub type ExpressionArena = Arena<Expression, ExpressionId>;
 
 #[derive(Debug, Clone)]
 pub struct Program {
-    pub functions: FunctionTable,
+    pub functions: FunctionArena,
 }
 
 #[derive(Debug, Clone)]
@@ -23,13 +23,13 @@ pub struct Function {
     pub name: String,
 
     /// All bindings occurrences of names inside the function.
-    pub binding_names: BindingNameTable,
+    pub binding_names: BindingNameArena,
 
     /// All bound occurrences of names inside the function.
-    pub bound_names: BoundNameTable,
+    pub bound_names: BoundNameArena,
 
     /// All (sub-)expressions of the function body.
-    pub expressions: ExpressionTable,
+    pub expressions: ExpressionArena,
 
     /// The function parameters, as indices into the binding names table.
     pub parameters: Vec<BindingNameId>,

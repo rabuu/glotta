@@ -12,8 +12,8 @@ use tracing::info;
 use crate::syntax::cst;
 use crate::syntax::lexing::lex;
 use crate::syntax::parsing::{ParsingError, parse};
-use crate::syntax::token::TokenTable;
-use crate::util::{SourcePosition, Span};
+use crate::syntax::token::TokenArena;
+use crate::util::span::{SourcePosition, Span};
 
 type Result<T> = std::result::Result<T, DriverError>;
 
@@ -70,7 +70,7 @@ impl Driver {
         &self.source
     }
 
-    pub fn tokens(&self) -> TokenTable {
+    pub fn tokens(&self) -> TokenArena {
         info!("lex '{}'", self.input_path.display());
         lex(&self.source)
     }

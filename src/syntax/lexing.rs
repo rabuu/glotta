@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 use std::str::Chars;
 
-use crate::syntax::token::{Token, TokenKind, TokenTable};
-use crate::util::Span;
+use crate::syntax::token::{Token, TokenArena, TokenKind};
+use crate::util::span::Span;
 
-pub fn lex(source: &str) -> TokenTable {
+pub fn lex(source: &str) -> TokenArena {
     let mut lexer = Lexer::new(source);
-    let mut tokens = TokenTable::new();
+    let mut tokens = TokenArena::new();
 
     while let Some(token) = lexer.next_token() {
         tokens.insert(token);

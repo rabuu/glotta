@@ -1,9 +1,9 @@
-use crate::syntax::cst::{Child, Module, Tree, TreeId, TreeKind, TreeTable};
+use crate::syntax::cst::{Child, Module, Tree, TreeArena, TreeId, TreeKind};
 use crate::syntax::parsing::Event;
-use crate::syntax::token::{TokenId, TokenTable};
-use crate::util::TableId;
+use crate::syntax::token::{TokenArena, TokenId};
+use crate::util::arena::ArenaId;
 
-pub fn build_cst<'src>(source: &'src str, tokens: TokenTable, events: &[Event]) -> Module<'src> {
+pub fn build_cst<'src>(source: &'src str, tokens: TokenArena, events: &[Event]) -> Module<'src> {
     let mut builder = CstBuilder::new(tokens);
     for event in events {
         match event {
@@ -16,10 +16,10 @@ pub fn build_cst<'src>(source: &'src str, tokens: TokenTable, events: &[Event]) 
 }
 
 struct CstBuilder {
-    tokens: TokenTable,
+    tokens: TokenArena,
     next_token: usize,
 
-    trees: TreeTable,
+    trees: TreeArena,
     root: Option<TreeId>,
 
     children: Vec<Child>,
@@ -32,11 +32,11 @@ struct OpenTree {
 }
 
 impl CstBuilder {
-    pub fn new(tokens: TokenTable) -> Self {
+    pub fn new(tokens: TokenArena) -> Self {
         Self {
             tokens,
             next_token: 0,
-            trees: TreeTable::new(),
+            trees: TreeArena::new(),
             root: None,
             children: Vec::new(),
             open: Vec::new(),

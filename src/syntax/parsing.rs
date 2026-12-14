@@ -6,8 +6,8 @@ use miette::Diagnostic;
 use thiserror::Error;
 
 use crate::syntax::cst::{self, TreeKind};
-use crate::syntax::token::{Token, TokenKind, TokenTable};
-use crate::util::Span;
+use crate::syntax::token::{Token, TokenArena, TokenKind};
+use crate::util::span::Span;
 
 const FULL_FUEL: usize = 256;
 
@@ -17,7 +17,7 @@ type EventIndex = usize;
 
 pub fn parse<'src>(
     source: &'src str,
-    tokens: TokenTable,
+    tokens: TokenArena,
 ) -> (cst::Module<'src>, Vec<ParsingError>) {
     let mut parser = Parser::new(source, &tokens);
     parser.parse_module();
@@ -77,7 +77,7 @@ struct Parser<'src> {
 }
 
 impl<'src> Parser<'src> {
-    pub fn new(source: &'src str, tokens: &TokenTable) -> Self {
+    pub fn new(source: &'src str, tokens: &TokenArena) -> Self {
         let tokens = tokens
             .inner()
             .iter()

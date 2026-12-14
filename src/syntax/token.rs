@@ -1,9 +1,10 @@
 use std::fmt;
 
-use crate::util::{Span, Table, define_table_id};
+use crate::util::arena::{Arena, define_arena_id};
+use crate::util::span::Span;
 
-define_table_id! { pub struct TokenId; }
-pub type TokenTable = Table<TokenId, Token>;
+define_arena_id! { pub struct TokenId; }
+pub type TokenArena = Arena<Token, TokenId>;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Token {

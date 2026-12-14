@@ -1,18 +1,18 @@
 use std::fmt;
 use std::marker::PhantomData;
 
-pub trait TableId: Copy + Eq + Ord + fmt::Debug {
+pub trait ArenaId: Copy + Eq + Ord + fmt::Debug {
     fn from_index(index: usize) -> Self;
     fn index(self) -> usize;
 }
 
-macro_rules! define_table_id {
+macro_rules! define_arena_id {
     ($(#[$attr:meta])* $vis:vis struct $name:ident;) => {
         $(#[$attr])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         $vis struct $name(usize);
 
-        impl $crate::util::TableId for $name {
+        impl $crate::util::arena::ArenaId for $name {
             fn from_index(index: usize) -> Self {
                 Self(index)
             }
@@ -24,15 +24,15 @@ macro_rules! define_table_id {
     };
 }
 
-pub(crate) use define_table_id;
+pub(crate) use define_arena_id;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Table<I, T> {
+pub struct Arena<T, I> {
     inner: Vec<T>,
     _id: PhantomData<I>,
 }
 
-impl<I: TableId, T> Table<I, T> {
+impl<T, I: ArenaId> Arena<T, I> {
     pub fn new() -> Self {
         Self {
             inner: Vec::new(),

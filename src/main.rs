@@ -7,7 +7,7 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
 use glotta::driver::Driver;
-use glotta::util::SourcePosition;
+use glotta::util::span::SourcePosition;
 // use glotta::{asm, ast, tacky};
 
 #[derive(Debug, Parser)]

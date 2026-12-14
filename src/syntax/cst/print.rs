@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::syntax::cst::{Child, Module, Tree, TreeId};
 use crate::syntax::token::TokenId;
-use crate::util::Printer;
+use crate::util::printer::Printer;
 
 impl Module<'_> {
     pub fn pretty_print(&self) -> String {

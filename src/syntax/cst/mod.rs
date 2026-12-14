@@ -1,21 +1,22 @@
 use std::fmt;
 
-use crate::syntax::token::{TokenId, TokenTable};
-use crate::util::{Span, Table, define_table_id};
+use crate::syntax::token::{TokenArena, TokenId};
+use crate::util::arena::{Arena, define_arena_id};
+use crate::util::span::Span;
 
 mod builder;
 mod print;
 
 pub use builder::build_cst;
 
-define_table_id! { pub struct TreeId; }
-pub type TreeTable = Table<TreeId, Tree>;
+define_arena_id! { pub struct TreeId; }
+pub type TreeArena = Arena<Tree, TreeId>;
 
 #[derive(Debug)]
 pub struct Module<'src> {
     pub source: &'src str,
-    pub tokens: TokenTable,
-    pub trees: TreeTable,
+    pub tokens: TokenArena,
+    pub trees: TreeArena,
     pub root: TreeId,
 }
 
