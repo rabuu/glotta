@@ -9,7 +9,11 @@ use crate::syntax::cst::{self, TreeKind};
 use crate::syntax::token::{Token, TokenKind, TokenTable};
 use crate::util::Span;
 
+const FULL_FUEL: usize = 256;
+
 type Tok = TokenKind;
+type TokenIndex = usize;
+type EventIndex = usize;
 
 pub fn parse<'src>(
     source: &'src str,
@@ -18,16 +22,9 @@ pub fn parse<'src>(
     let mut parser = Parser::new(source, &tokens);
     parser.parse_module();
     let (events, errors) = parser.finish();
-
     let module = cst::build_cst(source, tokens, &events);
-
     (module, errors)
 }
-
-const FULL_FUEL: usize = 256;
-
-type TokenIndex = usize;
-type EventIndex = usize;
 
 #[derive(Debug, Error, Diagnostic)]
 #[error("Expected {expected} but found {found}.")]
