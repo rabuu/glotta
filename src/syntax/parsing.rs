@@ -2,11 +2,19 @@
 
 use std::cell::Cell;
 
-use crate::syntax::cst::{self, TreeKind};
-use crate::syntax::error::{ExpectedInput, SyntaxError};
-use crate::syntax::token::{Token, TokenKind as Tok, TokenTable};
+use miette::Diagnostic;
+use thiserror::Error;
 
-pub fn parse<'src>(source: &'src str, tokens: TokenTable) -> (cst::Module<'src>, Vec<SyntaxError>) {
+use crate::syntax::cst::{self, TreeKind};
+use crate::syntax::token::{Token, TokenKind, TokenTable};
+use crate::util::Span;
+
+type Tok = TokenKind;
+
+pub fn parse<'src>(
+    source: &'src str,
+    tokens: TokenTable,
+) -> (cst::Module<'src>, Vec<ParsingError>) {
     let mut parser = Parser::new(source, &tokens);
     parser.parse_module();
     let (events, errors) = parser.finish();
@@ -20,6 +28,37 @@ const FULL_FUEL: usize = 256;
 
 type TokenIndex = usize;
 type EventIndex = usize;
+
+#[derive(Debug, Error, Diagnostic)]
+#[error("Expected {expected} but found {found}.")]
+pub struct ParsingError {
+    expected: ExpectedInput,
+    found: TokenKind,
+    #[label]
+    span: Span,
+}
+
+#[derive(Debug)]
+pub enum ExpectedInput {
+    Token(TokenKind),
+    Tree(TreeKind),
+    Item,
+    Expression,
+    CommaOrEnd,
+}
+
+impl std::fmt::Display for ExpectedInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ExpectedInput::Token(TokenKind::Invalid) => write!(f, "invalid character"),
+            ExpectedInput::Token(token) => write!(f, "{token}"),
+            ExpectedInput::Tree(tree) => write!(f, "{tree}"),
+            ExpectedInput::Item => write!(f, "a top-level item"),
+            ExpectedInput::Expression => write!(f, "an expression"),
+            ExpectedInput::CommaOrEnd => write!(f, "comma or end of list"),
+        }
+    }
+}
 
 pub enum Event {
     Open { kind: TreeKind },
@@ -36,7 +75,7 @@ struct Parser<'src> {
     tokens: Vec<Token>,
     next_token: TokenIndex,
     events: Vec<Event>,
-    errors: Vec<SyntaxError>,
+    errors: Vec<ParsingError>,
     fuel: Cell<usize>,
 }
 
@@ -59,7 +98,7 @@ impl<'src> Parser<'src> {
         }
     }
 
-    pub fn finish(self) -> (Vec<Event>, Vec<SyntaxError>) {
+    pub fn finish(self) -> (Vec<Event>, Vec<ParsingError>) {
         (self.events, self.errors)
     }
 
@@ -72,7 +111,7 @@ impl<'src> Parser<'src> {
                 self.expect(Tok::Semicolon);
             } else {
                 let found = self.current_token();
-                self.advance_with_error(SyntaxError::Unexpected {
+                self.advance_with_error(ParsingError {
                     expected: ExpectedInput::Item,
                     found: found.kind,
                     span: found.span,
@@ -121,7 +160,7 @@ impl<'src> Parser<'src> {
                 break;
             } else {
                 let found = self.current_token();
-                self.advance_with_error(SyntaxError::Unexpected {
+                self.advance_with_error(ParsingError {
                     expected: ExpectedInput::Tree(TreeKind::Parameter),
                     found: found.kind,
                     span: found.span,
@@ -187,7 +226,7 @@ impl<'src> Parser<'src> {
             Tok::Continue => self.parse_continue(),
             _ => {
                 let found = self.current_token();
-                self.advance_with_error(SyntaxError::Unexpected {
+                self.advance_with_error(ParsingError {
                     expected: ExpectedInput::Expression,
                     found: found.kind,
                     span: found.span,
@@ -244,7 +283,7 @@ impl<'src> Parser<'src> {
                 break;
             } else {
                 let found = self.current_token();
-                self.advance_with_error(SyntaxError::Unexpected {
+                self.advance_with_error(ParsingError {
                     expected: ExpectedInput::Expression,
                     found: found.kind,
                     span: found.span,
@@ -313,7 +352,7 @@ impl<'src> Parser<'src> {
                 break;
             } else {
                 let found = self.current_token();
-                self.advance_with_error(SyntaxError::Unexpected {
+                self.advance_with_error(ParsingError {
                     expected: ExpectedInput::Expression,
                     found: found.kind,
                     span: found.span,
@@ -436,7 +475,7 @@ impl<'src> Parser<'src> {
         }
 
         let found = self.current_token();
-        self.errors.push(SyntaxError::Unexpected {
+        self.errors.push(ParsingError {
             expected: reason,
             found: found.kind,
             span: found.span,
@@ -452,7 +491,7 @@ impl<'src> Parser<'src> {
             parse(self);
         } else {
             let found = self.current_token();
-            self.advance_with_error(SyntaxError::Unexpected {
+            self.advance_with_error(ParsingError {
                 expected: ExpectedInput::Tree(tree),
                 found: found.kind,
                 span: found.span,
@@ -460,7 +499,7 @@ impl<'src> Parser<'src> {
         }
     }
 
-    fn advance_with_error(&mut self, error: SyntaxError) {
+    fn advance_with_error(&mut self, error: ParsingError) {
         let m = self.open();
         self.errors.push(error);
         if !self.eof() {

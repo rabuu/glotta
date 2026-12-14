@@ -9,10 +9,9 @@ use tracing::info;
 // use crate::codegen::codegen;
 // use crate::elaboration::{ElaborationError, SymbolTable, elaborate};
 // use crate::lowering::lower;
-use crate::syntax::SyntaxError;
 use crate::syntax::cst;
 use crate::syntax::lexing::lex;
-use crate::syntax::parsing::parse;
+use crate::syntax::parsing::{ParsingError, parse};
 use crate::syntax::token::TokenTable;
 use crate::util::{SourcePosition, Span};
 
@@ -25,7 +24,7 @@ pub enum DriverError {
 
     #[error(transparent)]
     #[diagnostic(transparent)]
-    Syntax(#[from] SyntaxError),
+    Parsing(#[from] ParsingError),
 
     // #[error(transparent)]
     // #[diagnostic(transparent)]
