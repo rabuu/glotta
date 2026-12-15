@@ -8,7 +8,7 @@ use crate::syntax::token::TokenKind;
 use crate::util::span::Span;
 
 #[derive(Debug, Error, Diagnostic)]
-pub enum AbstractionError {
+pub enum SyntaxError {
     #[error("Expected {expected} but found {found}.")]
     UnexpectedChild {
         expected: ExpectedChild,
@@ -22,6 +22,7 @@ pub enum AbstractionError {
 pub enum ExpectedChild {
     Tree(TreeKind),
     Token(TokenKind),
+    Expression,
 }
 
 impl fmt::Display for ExpectedChild {
@@ -29,6 +30,7 @@ impl fmt::Display for ExpectedChild {
         match self {
             ExpectedChild::Tree(tree) => write!(f, "{tree}"),
             ExpectedChild::Token(token) => write!(f, "{token}"),
+            ExpectedChild::Expression => write!(f, "an expression"),
         }
     }
 }

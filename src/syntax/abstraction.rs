@@ -1,15 +1,10 @@
-pub mod error;
-
-pub use crate::abstraction::error::AbstractionError;
-use crate::abstraction::error::{ExpectedChild, FoundChild};
 use crate::cor;
 use crate::syntax::cst::{self, Child, TreeId, TreeKind};
+use crate::syntax::error::{ExpectedChild, FoundChild, SyntaxError};
 use crate::syntax::token::{TokenId, TokenKind};
 use crate::util::arena::TotalMapBuilder;
 
-pub fn abstract_module(
-    module: &cst::Module,
-) -> (cor::Program, cor::SourceMap, Vec<AbstractionError>) {
+pub fn abstract_module(module: &cst::Module) -> (cor::Program, cor::SourceMap, Vec<SyntaxError>) {
     ModuleAbstractor::new(module).run()
 }
 
@@ -17,7 +12,7 @@ struct ModuleAbstractor<'src> {
     module: &'src cst::Module<'src>,
     functions: cor::FunctionArena,
     function_sources: TotalMapBuilder<cor::FunctionId, cor::FunctionSourceMap>,
-    errors: Vec<AbstractionError>,
+    errors: Vec<SyntaxError>,
 }
 
 impl<'src> ModuleAbstractor<'src> {
@@ -30,7 +25,7 @@ impl<'src> ModuleAbstractor<'src> {
         }
     }
 
-    pub fn run(mut self) -> (cor::Program, cor::SourceMap, Vec<AbstractionError>) {
+    pub fn run(mut self) -> (cor::Program, cor::SourceMap, Vec<SyntaxError>) {
         self.abstract_module();
 
         let Self {
@@ -55,7 +50,7 @@ impl<'src> ModuleAbstractor<'src> {
         let root = self.module.trees.get(root_id);
 
         if root.kind != TreeKind::Module {
-            self.errors.push(AbstractionError::UnexpectedChild {
+            self.errors.push(SyntaxError::UnexpectedChild {
                 expected: ExpectedChild::Tree(TreeKind::Module),
                 found: FoundChild::Tree(root.kind),
                 span: self.module.span_of(root_id),
@@ -99,7 +94,7 @@ struct FunctionAbstractor<'src> {
     expression_sources: TotalMapBuilder<cor::ExpressionId, TreeId>,
     parameters: Vec<cor::BindingNameId>,
     body: Option<cor::ExpressionId>,
-    errors: Vec<AbstractionError>,
+    errors: Vec<SyntaxError>,
 }
 
 impl<'src> FunctionAbstractor<'src> {
@@ -121,7 +116,7 @@ impl<'src> FunctionAbstractor<'src> {
         }
     }
 
-    pub fn run(self) -> Result<(cor::Function, cor::FunctionSourceMap), Vec<AbstractionError>> {
+    pub fn run(self) -> Result<(cor::Function, cor::FunctionSourceMap), Vec<SyntaxError>> {
         todo!()
     }
 }
@@ -143,33 +138,33 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
 
     /// Next meaningful child must be a tree of exactly `expected` kind.
     /// Always consumes the peeked child, matched or not.
-    pub fn expect_tree(&mut self, expected_kind: TreeKind) -> Result<TreeId, AbstractionError> {
+    pub fn expect_tree(&mut self, expected_kind: TreeKind) -> Result<TreeId, SyntaxError> {
         let expected = ExpectedChild::Tree(expected_kind);
         let child = self.peek_first_meaningful_child();
         self.advance();
         match child {
             Some(Child::Tree(tree_id)) => {
-                let tree = self.module.trees.get(*tree_id);
+                let tree_id = *tree_id;
 
-                if tree.kind == expected_kind {
-                    return Ok(*tree_id);
+                if self.module.trees.get(tree_id).kind == expected_kind {
+                    return Ok(tree_id);
                 }
 
-                Err(AbstractionError::UnexpectedChild {
+                Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: FoundChild::Tree(tree.kind),
-                    span: self.module.span_of(*tree_id),
+                    found: self.found_of_tree(tree_id),
+                    span: self.module.span_of(tree_id),
                 })
             }
             Some(Child::Token(token_id)) => {
                 let token = self.module.tokens.get(*token_id);
-                Err(AbstractionError::UnexpectedChild {
+                Err(SyntaxError::UnexpectedChild {
                     expected,
                     found: FoundChild::Token(token.kind),
                     span: Some(token.span),
                 })
             }
-            None => Err(AbstractionError::UnexpectedChild {
+            None => Err(SyntaxError::UnexpectedChild {
                 expected,
                 found: FoundChild::Nothing,
                 span: None,
@@ -177,18 +172,31 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
         }
     }
 
+    fn found_of_tree(&self, tree_id: TreeId) -> FoundChild {
+        let tree = self.module.trees.get(tree_id);
+        if tree.kind != TreeKind::Invalid {
+            return FoundChild::Tree(tree.kind);
+        }
+        match tree.children.first() {
+            Some(Child::Token(token_id)) => {
+                FoundChild::Token(self.module.tokens.get(*token_id).kind)
+            }
+            _ => FoundChild::Nothing,
+        }
+    }
+
     /// Next meaningful child must be a token of exactly `expected` kind.
     /// Consumes it only on a match; on a mismatch the cursor is left exactly where it was.
-    pub fn expect_token(&mut self, expected_kind: TokenKind) -> Result<TokenId, AbstractionError> {
+    pub fn expect_token(&mut self, expected_kind: TokenKind) -> Result<TokenId, SyntaxError> {
         let expected = ExpectedChild::Token(expected_kind);
         let child = self.peek_first_meaningful_child();
         match child {
             Some(Child::Tree(tree_id)) => {
-                let tree = self.module.trees.get(*tree_id);
-                Err(AbstractionError::UnexpectedChild {
+                let tree_id = *tree_id;
+                Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: FoundChild::Tree(tree.kind),
-                    span: self.module.span_of(*tree_id),
+                    found: self.found_of_tree(tree_id),
+                    span: self.module.span_of(tree_id),
                 })
             }
             Some(Child::Token(token_id)) => {
@@ -199,13 +207,13 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
                     return Ok(*token_id);
                 }
 
-                Err(AbstractionError::UnexpectedChild {
+                Err(SyntaxError::UnexpectedChild {
                     expected,
                     found: FoundChild::Token(token.kind),
                     span: Some(token.span),
                 })
             }
-            None => Err(AbstractionError::UnexpectedChild {
+            None => Err(SyntaxError::UnexpectedChild {
                 expected,
                 found: FoundChild::Nothing,
                 span: None,
@@ -215,9 +223,27 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
 
     /// Next meaningful child must be *some* tree.
     /// Always consumes the peeked child, matched or not.
-    // pub fn next_tree(&mut self) -> Result<TreeId, AbstractionError> {
-    //     todo!()
-    // }
+    pub fn next_tree(&mut self) -> Result<TreeId, SyntaxError> {
+        let expected = ExpectedChild::Expression;
+        let child = self.peek_first_meaningful_child();
+        self.advance();
+        match child {
+            Some(Child::Tree(tree_id)) => Ok(*tree_id),
+            Some(Child::Token(token_id)) => {
+                let token = self.module.tokens.get(*token_id);
+                Err(SyntaxError::UnexpectedChild {
+                    expected,
+                    found: FoundChild::Token(token.kind),
+                    span: Some(token.span),
+                })
+            }
+            None => Err(SyntaxError::UnexpectedChild {
+                expected,
+                found: FoundChild::Nothing,
+                span: None,
+            }),
+        }
+    }
 
     pub fn has_next(&mut self) -> bool {
         self.peek_first_meaningful_child().is_some()

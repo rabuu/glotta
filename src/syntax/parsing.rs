@@ -1,31 +1,24 @@
 // See <https://matklad.github.io/2023/05/21/resilient-ll-parsing-tutorial.html>
 
-pub mod error;
-pub(super) mod event;
-
 use std::cell::Cell;
 
 use crate::syntax::cst::{self, TreeKind};
 use crate::syntax::token::{Token, TokenArena, TokenKind as Tok};
-
-use error::ExpectedInput;
-pub use error::ParsingError;
-use event::ParsingEvent;
 
 const FULL_FUEL: usize = 256;
 
 type TokenIndex = usize;
 type EventIndex = usize;
 
-pub fn parse<'src>(
-    source: &'src str,
-    tokens: TokenArena,
-) -> (cst::Module<'src>, Vec<ParsingError>) {
-    let mut parser = Parser::new(source, &tokens);
-    parser.parse_module();
-    let (events, errors) = parser.finish();
-    let module = cst::build_cst(source, tokens, &events);
-    (module, errors)
+pub fn parse<'src>(source: &'src str, tokens: TokenArena) -> cst::Module<'src> {
+    let events = Parser::new(source, &tokens).run();
+    cst::build_cst(source, tokens, &events)
+}
+
+pub(in crate::syntax) enum ParsingEvent {
+    Open { kind: TreeKind },
+    Close,
+    Advance,
 }
 
 struct MarkOpened {
@@ -37,7 +30,6 @@ struct Parser<'src> {
     tokens: Vec<Token>,
     next_token: TokenIndex,
     events: Vec<ParsingEvent>,
-    errors: Vec<ParsingError>,
     fuel: Cell<usize>,
 }
 
@@ -55,16 +47,16 @@ impl<'src> Parser<'src> {
             tokens,
             next_token: 0,
             events: Vec::new(),
-            errors: Vec::new(),
             fuel: Cell::new(FULL_FUEL),
         }
     }
 
-    pub fn finish(self) -> (Vec<ParsingEvent>, Vec<ParsingError>) {
-        (self.events, self.errors)
+    pub fn run(mut self) -> Vec<ParsingEvent> {
+        self.parse_module();
+        self.events
     }
 
-    pub fn parse_module(&mut self) {
+    fn parse_module(&mut self) {
         let mark = self.open();
 
         while !self.eof() {
@@ -72,12 +64,7 @@ impl<'src> Parser<'src> {
                 self.parse_function();
                 self.expect(Tok::Semicolon);
             } else {
-                let found = self.current_token();
-                self.advance_with_error(ParsingError {
-                    expected: ExpectedInput::Item,
-                    found: found.kind,
-                    span: found.span,
-                });
+                self.advance_as_invalid();
             }
         }
 
@@ -92,11 +79,7 @@ impl<'src> Parser<'src> {
         self.parse_name();
         self.expect(Tok::Colon);
 
-        self.parse_or_skip(
-            Tok::ParenL,
-            TreeKind::ParameterList,
-            Self::parse_parameter_list,
-        );
+        self.parse_or_skip(Tok::ParenL, Self::parse_parameter_list);
 
         self.expect(Tok::Arrow);
         self.parse_type_expression();
@@ -113,7 +96,7 @@ impl<'src> Parser<'src> {
         assert!(self.at(Tok::ParenL));
         let mark = self.open();
 
-        self.expect_because(Tok::ParenL, ExpectedInput::Tree(TreeKind::ParameterList));
+        self.expect(Tok::ParenL);
 
         while !self.at(Tok::ParenR) && !self.eof() {
             if self.at(Tok::Identifier) {
@@ -121,12 +104,7 @@ impl<'src> Parser<'src> {
             } else if self.at_any(PARAMETER_LIST_RECOVERY) {
                 break;
             } else {
-                let found = self.current_token();
-                self.advance_with_error(ParsingError {
-                    expected: ExpectedInput::Tree(TreeKind::Parameter),
-                    found: found.kind,
-                    span: found.span,
-                });
+                self.advance_as_invalid();
             }
         }
 
@@ -144,7 +122,7 @@ impl<'src> Parser<'src> {
         self.parse_type_expression();
 
         if !self.at(Tok::ParenR) {
-            self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
+            self.expect(Tok::Comma);
         }
 
         self.close(mark, TreeKind::Parameter);
@@ -152,7 +130,7 @@ impl<'src> Parser<'src> {
 
     fn parse_name(&mut self) {
         let mark = self.open();
-        self.expect_because(Tok::Identifier, ExpectedInput::Tree(TreeKind::Name));
+        self.expect(Tok::Identifier);
         self.close(mark, TreeKind::Name);
     }
 
@@ -164,7 +142,7 @@ impl<'src> Parser<'src> {
 
     fn parse_type_name(&mut self) {
         let mark = self.open();
-        self.expect_because(Tok::Identifier, ExpectedInput::Tree(TreeKind::TypeName));
+        self.expect(Tok::Identifier);
         self.close(mark, TreeKind::TypeName);
     }
 
@@ -186,14 +164,7 @@ impl<'src> Parser<'src> {
             Tok::Loop => self.parse_loop(),
             Tok::Break => self.parse_break(),
             Tok::Continue => self.parse_continue(),
-            _ => {
-                let found = self.current_token();
-                self.advance_with_error(ParsingError {
-                    expected: ExpectedInput::Expression,
-                    found: found.kind,
-                    span: found.span,
-                });
-            }
+            _ => self.advance_as_invalid(),
         }
     }
 
@@ -211,11 +182,7 @@ impl<'src> Parser<'src> {
         self.expect(Tok::Hash);
         self.expect(Tok::Identifier);
 
-        self.parse_or_skip(
-            Tok::ParenL,
-            TreeKind::ArgumentList,
-            Self::parse_argument_list,
-        );
+        self.parse_or_skip(Tok::ParenL, Self::parse_argument_list);
 
         self.close(mark, TreeKind::BuiltinCall);
     }
@@ -236,7 +203,7 @@ impl<'src> Parser<'src> {
         assert!(self.at(Tok::ParenL));
         let mark = self.open();
 
-        self.expect_because(Tok::ParenL, ExpectedInput::Tree(TreeKind::ArgumentList));
+        self.expect(Tok::ParenL);
 
         while !self.at(Tok::ParenR) && !self.eof() {
             if self.at_expression_start() {
@@ -244,17 +211,12 @@ impl<'src> Parser<'src> {
             } else if self.at_any(ARGUMENT_LIST_RECOVERY) {
                 break;
             } else {
-                let found = self.current_token();
-                self.advance_with_error(ParsingError {
-                    expected: ExpectedInput::Expression,
-                    found: found.kind,
-                    span: found.span,
-                });
+                self.advance_as_invalid();
                 continue;
             }
 
             if !self.at(Tok::ParenR) {
-                self.expect_because(Tok::Comma, ExpectedInput::CommaOrEnd);
+                self.expect(Tok::Comma);
             }
         }
 
@@ -313,12 +275,7 @@ impl<'src> Parser<'src> {
             } else if self.at(Tok::CurlyR) || self.eof() {
                 break;
             } else {
-                let found = self.current_token();
-                self.advance_with_error(ParsingError {
-                    expected: ExpectedInput::Expression,
-                    found: found.kind,
-                    span: found.span,
-                });
+                self.advance_as_invalid();
                 continue;
             }
 
@@ -431,39 +388,20 @@ impl<'src> Parser<'src> {
         }
     }
 
-    fn expect_because(&mut self, kind: Tok, reason: ExpectedInput) {
-        if self.eat(kind) {
-            return;
-        }
-
-        let found = self.current_token();
-        self.errors.push(ParsingError {
-            expected: reason,
-            found: found.kind,
-            span: found.span,
-        })
-    }
-
     fn expect(&mut self, kind: Tok) {
-        self.expect_because(kind, ExpectedInput::Token(kind));
+        self.eat(kind);
     }
 
-    fn parse_or_skip(&mut self, starts_with: Tok, tree: TreeKind, parse: impl FnOnce(&mut Self)) {
+    fn parse_or_skip(&mut self, starts_with: Tok, parse: impl FnOnce(&mut Self)) {
         if self.at(starts_with) {
             parse(self);
         } else {
-            let found = self.current_token();
-            self.advance_with_error(ParsingError {
-                expected: ExpectedInput::Tree(tree),
-                found: found.kind,
-                span: found.span,
-            });
+            self.advance_as_invalid();
         }
     }
 
-    fn advance_with_error(&mut self, error: ParsingError) {
+    fn advance_as_invalid(&mut self) {
         let m = self.open();
-        self.errors.push(error);
         if !self.eof() {
             self.advance();
         }

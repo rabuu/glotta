@@ -1,5 +1,5 @@
 use crate::syntax::cst::{Child, Module, Tree, TreeArena, TreeId, TreeKind};
-use crate::syntax::parsing::event::ParsingEvent;
+use crate::syntax::parsing::ParsingEvent;
 use crate::syntax::token::{TokenArena, TokenId};
 use crate::util::arena::ArenaId;
 

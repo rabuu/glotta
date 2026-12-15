@@ -11,7 +11,7 @@ use tracing::info;
 // use crate::lowering::lower;
 use crate::syntax::cst;
 use crate::syntax::lexing::lex;
-use crate::syntax::parsing::{ParsingError, parse};
+use crate::syntax::parsing::parse;
 use crate::syntax::token::TokenArena;
 use crate::util::span::{SourcePosition, Span};
 
@@ -21,10 +21,6 @@ type Result<T> = std::result::Result<T, DriverError>;
 pub enum DriverError {
     #[error(transparent)]
     Io(#[from] io::Error),
-
-    #[error(transparent)]
-    #[diagnostic(transparent)]
-    Parsing(#[from] ParsingError),
 
     // #[error(transparent)]
     // #[diagnostic(transparent)]
@@ -79,8 +75,7 @@ impl Driver {
         let tokens = self.tokens();
 
         info!("parse '{}'", self.input_path.display());
-        let (module, _) = parse(&self.source, tokens);
-        module
+        parse(&self.source, tokens)
     }
 
     // pub fn elaborated_ast(&self) -> Result<(ast::Program, SymbolTable)> {

@@ -7,7 +7,7 @@ use crate::util::span::Span;
 mod builder;
 mod print;
 
-pub use builder::build_cst;
+pub(in crate::syntax) use builder::build_cst;
 
 define_arena_id! { pub struct TreeId; }
 pub type TreeArena = Arena<Tree, TreeId>;
@@ -20,7 +20,7 @@ pub struct Module<'src> {
     pub root: TreeId,
 }
 
-impl Module<'_> {
+impl<'src> Module<'src> {
     pub fn span_of(&self, tree: TreeId) -> Option<Span> {
         let children = &self.trees.get(tree).children;
 
@@ -33,6 +33,12 @@ impl Module<'_> {
         let last = children.iter().rev().find_map(span_of_child);
 
         Some(first?.join(last?))
+    }
+
+    pub fn text_of(&self, token: TokenId) -> &'src str {
+        let span = self.tokens.get(token).span;
+        let range: std::ops::Range<usize> = span.inner.into();
+        &self.source[range]
     }
 }
 
