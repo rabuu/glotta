@@ -27,49 +27,49 @@ pub trait ArenaId: Copy + Eq + Ord + fmt::Debug {
 }
 
 #[derive(Debug, Clone)]
-pub struct Arena<T, I> {
-    inner: Vec<T>,
+struct IndexedVec<T, I> {
+    elements: Vec<T>,
     _id: PhantomData<I>,
 }
 
-impl<T, I: ArenaId> Arena<T, I> {
+impl<T, I: ArenaId> IndexedVec<T, I> {
     pub fn new() -> Self {
         Self {
-            inner: Vec::new(),
+            elements: Vec::new(),
             _id: PhantomData,
         }
     }
 
-    pub fn insert(&mut self, value: T) -> I {
+    pub fn push(&mut self, value: T) -> I {
         let id = self.next_id();
-        self.inner.push(value);
+        self.elements.push(value);
         id
     }
 
     pub fn get(&self, id: I) -> &T {
         let index = id.index();
-        &self.inner[index]
+        &self.elements[index]
     }
 
     pub fn next_id(&self) -> I {
-        let index = self.inner.len();
+        let index = self.elements.len();
         I::from_index(index)
     }
 
     pub fn len(&self) -> usize {
-        self.inner.len()
+        self.elements.len()
     }
 
     pub fn inner(&self) -> &[T] {
-        &self.inner
+        &self.elements
     }
 
     pub fn ids(&self) -> impl ExactSizeIterator<Item = I> {
-        (0..self.inner.len()).into_iter().map(I::from_index)
+        (0..self.elements.len()).into_iter().map(I::from_index)
     }
 
     pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
-        self.inner
+        self.elements
             .iter()
             .enumerate()
             .map(|(index, value)| (I::from_index(index), value))
@@ -77,7 +77,64 @@ impl<T, I: ArenaId> Arena<T, I> {
 }
 
 #[derive(Debug, Clone)]
-pub struct TotalMap<I, T> {
-    inner: Vec<T>,
-    _id: PhantomData<I>,
+pub struct Arena<T, I>(IndexedVec<T, I>);
+
+impl<T, I: ArenaId> Arena<T, I> {
+    pub fn new() -> Self {
+        Self(IndexedVec::new())
+    }
+
+    pub fn push(&mut self, value: T) -> I {
+        self.0.push(value)
+    }
+
+    pub fn get(&self, id: I) -> &T {
+        self.0.get(id)
+    }
+
+    pub fn next_id(&self) -> I {
+        self.0.next_id()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn inner(&self) -> &[T] {
+        self.0.inner()
+    }
+
+    pub fn ids(&self) -> impl ExactSizeIterator<Item = I> {
+        self.0.ids()
+    }
+
+    pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
+        self.0.iter_with_ids()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TotalMap<I, T>(IndexedVec<T, I>);
+
+impl<I: ArenaId, T> TotalMap<I, T> {
+    pub fn get(&self, id: I) -> &T {
+        self.0.get(id)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TotalMapBuilder<I, T>(IndexedVec<T, I>);
+
+impl<I: ArenaId, T> TotalMapBuilder<I, T> {
+    pub fn new() -> Self {
+        Self(IndexedVec::new())
+    }
+
+    pub fn push(&mut self, value: T) -> I {
+        self.0.push(value)
+    }
+
+    pub fn build(self) -> TotalMap<I, T> {
+        TotalMap(self.0)
+    }
 }

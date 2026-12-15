@@ -78,7 +78,7 @@ impl CstBuilder {
         }
 
         let children = self.children.split_off(first_child);
-        let id = self.trees.insert(Tree { kind, children });
+        let id = self.trees.push(Tree { kind, children });
 
         if is_root {
             self.root = Some(id);

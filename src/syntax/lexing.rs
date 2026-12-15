@@ -9,7 +9,7 @@ pub fn lex(source: &str) -> TokenArena {
     let mut tokens = TokenArena::new();
 
     while let Some(token) = lexer.next_token() {
-        tokens.insert(token);
+        tokens.push(token);
     }
 
     tokens
