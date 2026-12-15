@@ -152,7 +152,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
 
                 Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: self.found_of_tree(tree_id),
+                    found: self.found_child_unwrapping_invalid(tree_id),
                     span: self.module.span_of(tree_id),
                 })
             }
@@ -172,7 +172,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
         }
     }
 
-    fn found_of_tree(&self, tree_id: TreeId) -> FoundChild {
+    fn found_child_unwrapping_invalid(&self, tree_id: TreeId) -> FoundChild {
         let tree = self.module.trees.get(tree_id);
         if tree.kind != TreeKind::Invalid {
             return FoundChild::Tree(tree.kind);
@@ -195,7 +195,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
                 let tree_id = *tree_id;
                 Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: self.found_of_tree(tree_id),
+                    found: self.found_child_unwrapping_invalid(tree_id),
                     span: self.module.span_of(tree_id),
                 })
             }
