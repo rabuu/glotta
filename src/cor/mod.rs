@@ -72,7 +72,7 @@ pub enum Expression {
         arguments: Vec<ExpressionId>,
     },
 
-    Call {
+    FunctionCall {
         name: BoundNameId,
         arguments: Vec<ExpressionId>,
     },

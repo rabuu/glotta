@@ -9,23 +9,23 @@ ArgumentList = '(' (Expression (',' Expression)* (',')?)? ')'
 TypeExpression = TypeName
 
 Expression =
-  Name
-| IntegerLiteral
-| FunctionCall
-| BuiltinCall
+  IntegerLiteral
+| Name
 | LocalBinding
 | Assignment
+| BuiltinCall
+| FunctionCall
 | Conditional
+| Block
 | Loop
 | Break
 | Continue
-| Block
 
 IntegerLiteral = 'integer_literal'
-FunctionCall = Name ArgumentList
-BuiltinCall = '#' 'identifier' ArgumentList
 LocalBinding = 'let' Name '=' Expression
 Assignment = 'set' Expression '=' Expression
+BuiltinCall = '#' 'identifier' ArgumentList
+FunctionCall = Name ArgumentList
 Conditional = 'if' Expression 'then' Expression 'else' Expression
 Block = '{' Expression (';' Expression)* (';')? '}'
 Loop = 'loop' Expression
