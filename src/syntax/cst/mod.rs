@@ -102,3 +102,15 @@ pub enum Child {
     Token(TokenId),
     Tree(TreeId),
 }
+
+impl Child {
+    pub fn is_meaningful(&self, tokens: &TokenArena) -> bool {
+        match self {
+            Child::Token(token_id) => {
+                let token = tokens.get(*token_id);
+                !token.kind.is_trivia()
+            }
+            Child::Tree(_) => true,
+        }
+    }
+}

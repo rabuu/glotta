@@ -134,6 +134,10 @@ impl<I: ArenaId, T> TotalMapBuilder<I, T> {
         self.0.push(value)
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
     pub fn build(self) -> TotalMap<I, T> {
         TotalMap(self.0)
     }

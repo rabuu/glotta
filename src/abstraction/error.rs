@@ -1,0 +1,51 @@
+use std::fmt;
+
+use miette::Diagnostic;
+use thiserror::Error;
+
+use crate::syntax::cst::TreeKind;
+use crate::syntax::token::TokenKind;
+use crate::util::span::Span;
+
+#[derive(Debug, Error, Diagnostic)]
+pub enum AbstractionError {
+    #[error("Expected {expected} but found {found}.")]
+    UnexpectedChild {
+        expected: ExpectedChild,
+        found: FoundChild,
+        #[label]
+        span: Option<Span>,
+    },
+}
+
+#[derive(Debug)]
+pub enum ExpectedChild {
+    Tree(TreeKind),
+    Token(TokenKind),
+}
+
+impl fmt::Display for ExpectedChild {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ExpectedChild::Tree(tree) => write!(f, "{tree}"),
+            ExpectedChild::Token(token) => write!(f, "{token}"),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum FoundChild {
+    Tree(TreeKind),
+    Token(TokenKind),
+    Nothing,
+}
+
+impl fmt::Display for FoundChild {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FoundChild::Tree(tree) => write!(f, "{tree}"),
+            FoundChild::Token(token) => write!(f, "{token}"),
+            FoundChild::Nothing => write!(f, "nothing"),
+        }
+    }
+}
