@@ -89,7 +89,7 @@ impl<'src> Parser<'src> {
         let mark = self.open();
 
         self.expect(Tok::Let);
-        self.expect(Tok::Identifier);
+        self.parse_name();
         self.expect(Tok::Colon);
 
         self.parse_or_skip(
