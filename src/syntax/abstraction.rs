@@ -63,20 +63,16 @@ impl<'src> ModuleAbstractor<'src> {
             match cursor.expect_tree(TreeKind::Function) {
                 Ok(function) => {
                     let _ = cursor.expect_token(TokenKind::Semicolon);
-                    self.abstract_function(function);
+                    match FunctionAbstractor::new(self.module, function).run() {
+                        Ok((function, function_source_map)) => {
+                            self.functions.push(function);
+                            self.function_sources.push(function_source_map);
+                        }
+                        Err(mut errs) => self.errors.append(&mut errs),
+                    }
                 }
                 Err(err) => self.errors.push(err),
             }
-        }
-    }
-
-    fn abstract_function(&mut self, function: TreeId) {
-        match FunctionAbstractor::new(self.module, function).run() {
-            Ok((function, function_source_map)) => {
-                self.functions.push(function);
-                self.function_sources.push(function_source_map);
-            }
-            Err(mut errs) => self.errors.append(&mut errs),
         }
     }
 }
