@@ -123,3 +123,52 @@ pub enum BuiltinOperator {
     GreaterThan,
     GreaterOrEqual,
 }
+
+impl std::fmt::Display for BuiltinOperator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BitwiseNot => write!(f, "bnot"),
+            Self::Not => write!(f, "not"),
+            Self::And => write!(f, "and"),
+            Self::Or => write!(f, "or"),
+            Self::Negation => write!(f, "neg"),
+            Self::Addition => write!(f, "add"),
+            Self::Multiplication => write!(f, "mul"),
+            Self::Subtraction => write!(f, "sub"),
+            Self::Division => write!(f, "div"),
+            Self::Remainder => write!(f, "rem"),
+            Self::Equal => write!(f, "eq"),
+            Self::NotEqual => write!(f, "neq"),
+            Self::LessThan => write!(f, "lt"),
+            Self::LessOrEqual => write!(f, "lte"),
+            Self::GreaterThan => write!(f, "gt"),
+            Self::GreaterOrEqual => write!(f, "gte"),
+        }
+    }
+}
+
+impl std::str::FromStr for BuiltinOperator {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s {
+            "bnot" => Self::BitwiseNot,
+            "not" => Self::Not,
+            "and" => Self::And,
+            "or" => Self::Or,
+            "neg" => Self::Negation,
+            "add" => Self::Addition,
+            "mul" => Self::Multiplication,
+            "sub" => Self::Subtraction,
+            "div" => Self::Division,
+            "rem" => Self::Remainder,
+            "eq" => Self::Equal,
+            "neq" => Self::NotEqual,
+            "lt" => Self::LessThan,
+            "lte" => Self::LessOrEqual,
+            "gt" => Self::GreaterThan,
+            "gte" => Self::GreaterOrEqual,
+            _ => return Err(()),
+        })
+    }
+}
