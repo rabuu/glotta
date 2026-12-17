@@ -16,6 +16,20 @@ pub enum SyntaxError {
         #[label]
         span: Option<Span>,
     },
+
+    #[error("Invalid integer literal `{text}`.")]
+    InvalidIntegerLiteral {
+        text: String,
+        #[label]
+        span: Span,
+    },
+
+    #[error("Unknown builtin operator `#{name}`.")]
+    UnknownBuiltinOperator {
+        name: String,
+        #[label]
+        span: Span,
+    },
 }
 
 #[derive(Debug)]

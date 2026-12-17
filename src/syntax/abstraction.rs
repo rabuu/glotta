@@ -62,7 +62,9 @@ impl<'src> ModuleAbstractor<'src> {
         while cursor.has_next() {
             match cursor.expect_tree(TreeKind::Function) {
                 Ok(function) => {
-                    let _ = cursor.expect_token(TokenKind::Semicolon);
+                    if let Err(e) = cursor.expect_token(TokenKind::Semicolon) {
+                        self.errors.push(e);
+                    }
                     match FunctionAbstractor::new(self.module, function).run() {
                         Ok((function, function_source_map)) => {
                             self.functions.push(function);
@@ -182,11 +184,418 @@ impl<'src> FunctionAbstractor<'src> {
     }
 
     fn abstract_parameter_list(&mut self, parameter_list: TreeId) {
-        todo!()
+        let tree = self.module.trees.get(parameter_list);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::ParenL) {
+            self.errors.push(e);
+        }
+
+        while !cursor.at_token(TokenKind::ParenR) && cursor.has_next() {
+            match cursor.expect_tree(TreeKind::Parameter) {
+                Ok(parameter) => self.abstract_parameter(parameter),
+                Err(e) => self.errors.push(e),
+            }
+        }
+
+        if let Err(e) = cursor.expect_token(TokenKind::ParenR) {
+            self.errors.push(e);
+        }
+    }
+
+    fn abstract_parameter(&mut self, parameter: TreeId) {
+        let tree = self.module.trees.get(parameter);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        let name_tree = match cursor.expect_tree(TreeKind::Name) {
+            Ok(name_tree) => Some(name_tree),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        if let Err(e) = cursor.expect_token(TokenKind::Colon) {
+            self.errors.push(e);
+        }
+
+        if let Err(e) = cursor.expect_tree(TreeKind::TypeExpression) {
+            self.errors.push(e);
+        }
+
+        if cursor.has_next()
+            && let Err(e) = cursor.expect_token(TokenKind::Comma)
+        {
+            self.errors.push(e);
+        }
+
+        if let Some(name_tree) = name_tree
+            && let Some(name) = self.unwrap_name_tree(name_tree)
+        {
+            let id = self.binding_names.push(cor::BindingName { name });
+            self.binding_name_sources.push(name_tree);
+            self.parameters.push(id);
+        }
     }
 
     fn abstract_expression(&mut self, expression: TreeId) -> Option<cor::ExpressionId> {
-        todo!()
+        let kind = self.module.trees.get(expression).kind;
+
+        let expr = match kind {
+            TreeKind::IntegerLiteral => self.abstract_integer_literal(expression)?,
+            TreeKind::Name => self.abstract_name_expression(expression)?,
+            TreeKind::LocalBinding => self.abstract_local_binding(expression)?,
+            TreeKind::Assignment => self.abstract_assignment(expression)?,
+            TreeKind::BuiltinCall => self.abstract_builtin_call(expression)?,
+            TreeKind::FunctionCall => self.abstract_function_call(expression)?,
+            TreeKind::Conditional => self.abstract_conditional(expression)?,
+            TreeKind::Block => self.abstract_block(expression)?,
+            TreeKind::Loop => self.abstract_loop(expression)?,
+            TreeKind::Break => cor::Expression::Break,
+            TreeKind::Continue => cor::Expression::Continue,
+            _ => {
+                self.errors.push(SyntaxError::UnexpectedChild {
+                    expected: ExpectedChild::Expression,
+                    found: found_child(self.module, expression),
+                    span: self.module.span_of(expression),
+                });
+                return None;
+            }
+        };
+
+        let id = self.expressions.push(expr);
+        self.expression_sources.push(expression);
+        Some(id)
+    }
+
+    fn abstract_integer_literal(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        let token = cursor.expect_token(TokenKind::IntegerLiteral);
+        let token = match token {
+            Ok(token) => token,
+            Err(e) => {
+                self.errors.push(e);
+                return None;
+            }
+        };
+
+        let text = self.module.text_of(token);
+        let digits: String = text.chars().filter(|c| *c != '_').collect();
+        match digits.parse::<i64>() {
+            Ok(value) => Some(cor::Expression::IntegerLiteral(value)),
+            Err(_) => {
+                self.errors.push(SyntaxError::InvalidIntegerLiteral {
+                    text: text.to_string(),
+                    span: self.module.tokens.get(token).span,
+                });
+                None
+            }
+        }
+    }
+
+    fn abstract_name_expression(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let name = self.unwrap_name_tree(expression)?;
+        let id = self.bound_names.push(cor::BoundName { name });
+        self.bound_name_sources.push(expression);
+        Some(cor::Expression::Name(id))
+    }
+
+    fn abstract_local_binding(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::Let) {
+            self.errors.push(e);
+        }
+
+        let name_tree = match cursor.expect_tree(TreeKind::Name) {
+            Ok(name_tree) => Some(name_tree),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        if let Err(e) = cursor.expect_token(TokenKind::Equals) {
+            self.errors.push(e);
+        }
+
+        let initializer = match cursor.next_tree() {
+            Ok(initializer) => self.abstract_expression(initializer),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        let name_tree = name_tree?;
+        let name = self.unwrap_name_tree(name_tree)?;
+        let initializer = initializer?;
+
+        let id = self.binding_names.push(cor::BindingName { name });
+        self.binding_name_sources.push(name_tree);
+
+        Some(cor::Expression::LocalBinding {
+            name: id,
+            initializer,
+        })
+    }
+
+    fn abstract_assignment(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::Set) {
+            self.errors.push(e);
+        }
+
+        let lhs = match cursor.next_tree() {
+            Ok(lhs) => self.abstract_expression(lhs),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        if let Err(e) = cursor.expect_token(TokenKind::Equals) {
+            self.errors.push(e);
+        }
+
+        let rhs = match cursor.next_tree() {
+            Ok(rhs) => self.abstract_expression(rhs),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        Some(cor::Expression::Assignment {
+            lhs: lhs?,
+            rhs: rhs?,
+        })
+    }
+
+    fn abstract_builtin_call(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::Hash) {
+            self.errors.push(e);
+        }
+
+        let operator = match cursor.expect_token(TokenKind::Identifier) {
+            Ok(token) => {
+                let name = self.module.text_of(token);
+                match name.parse::<cor::BuiltinOperator>() {
+                    Ok(operator) => Some(operator),
+                    Err(()) => {
+                        self.errors.push(SyntaxError::UnknownBuiltinOperator {
+                            name: name.to_string(),
+                            span: self.module.tokens.get(token).span,
+                        });
+                        None
+                    }
+                }
+            }
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        let arguments = match cursor.expect_tree(TreeKind::ArgumentList) {
+            Ok(argument_list) => Some(self.abstract_argument_list(argument_list)),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        Some(cor::Expression::BuiltinCall {
+            operator: operator?,
+            arguments: arguments?,
+        })
+    }
+
+    fn abstract_function_call(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        let name = match cursor.expect_tree(TreeKind::Name) {
+            Ok(name_tree) => self.unwrap_name_tree(name_tree).map(|name| {
+                let id = self.bound_names.push(cor::BoundName { name });
+                self.bound_name_sources.push(name_tree);
+                id
+            }),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        let arguments = match cursor.expect_tree(TreeKind::ArgumentList) {
+            Ok(argument_list) => Some(self.abstract_argument_list(argument_list)),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        Some(cor::Expression::FunctionCall {
+            name: name?,
+            arguments: arguments?,
+        })
+    }
+
+    fn abstract_argument_list(&mut self, argument_list: TreeId) -> Vec<cor::ExpressionId> {
+        let tree = self.module.trees.get(argument_list);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::ParenL) {
+            self.errors.push(e);
+        }
+
+        let mut argument_trees = Vec::new();
+        while !cursor.at_token(TokenKind::ParenR) && cursor.has_next() {
+            match cursor.next_tree() {
+                Ok(argument) => argument_trees.push(argument),
+                Err(e) => self.errors.push(e),
+            }
+
+            if !cursor.at_token(TokenKind::ParenR)
+                && let Err(e) = cursor.expect_token(TokenKind::Comma)
+            {
+                self.errors.push(e);
+            }
+        }
+
+        if let Err(e) = cursor.expect_token(TokenKind::ParenR) {
+            self.errors.push(e);
+        }
+
+        argument_trees
+            .into_iter()
+            .filter_map(|tree| self.abstract_expression(tree))
+            .collect()
+    }
+
+    fn abstract_conditional(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::If) {
+            self.errors.push(e);
+        }
+
+        let condition = match cursor.next_tree() {
+            Ok(condition) => self.abstract_expression(condition),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        if let Err(e) = cursor.expect_token(TokenKind::Then) {
+            self.errors.push(e);
+        }
+
+        let then_branch = match cursor.next_tree() {
+            Ok(then_branch) => self.abstract_expression(then_branch),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        if let Err(e) = cursor.expect_token(TokenKind::Else) {
+            self.errors.push(e);
+        }
+
+        let else_branch = match cursor.next_tree() {
+            Ok(else_branch) => self.abstract_expression(else_branch),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        Some(cor::Expression::Conditional {
+            condition: condition?,
+            then_branch: then_branch?,
+            else_branch: else_branch?,
+        })
+    }
+
+    fn abstract_block(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::CurlyL) {
+            self.errors.push(e);
+        }
+
+        let mut expression_trees = Vec::new();
+        while !cursor.at_token(TokenKind::CurlyR) && cursor.has_next() {
+            match cursor.next_tree() {
+                Ok(expr) => expression_trees.push(expr),
+                Err(e) => self.errors.push(e),
+            }
+
+            if cursor.at_token(TokenKind::CurlyR) {
+                break;
+            }
+
+            if let Err(e) = cursor.expect_token(TokenKind::Semicolon) {
+                self.errors.push(e);
+            }
+        }
+
+        if let Err(e) = cursor.expect_token(TokenKind::CurlyR) {
+            self.errors.push(e);
+        }
+
+        let mut expression_ids: Vec<cor::ExpressionId> = expression_trees
+            .into_iter()
+            .filter_map(|tree| self.abstract_expression(tree))
+            .collect();
+
+        let final_expression = match expression_ids.pop() {
+            Some(id) => id,
+            None => {
+                self.errors.push(SyntaxError::UnexpectedChild {
+                    expected: ExpectedChild::Expression,
+                    found: FoundChild::Nothing,
+                    span: self.module.span_of(expression),
+                });
+                return None;
+            }
+        };
+
+        Some(cor::Expression::Block {
+            statements: expression_ids,
+            final_expression,
+        })
+    }
+
+    fn abstract_loop(&mut self, expression: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression);
+        let mut cursor = ChildrenCursor::new(&tree.children, self.module);
+
+        if let Err(e) = cursor.expect_token(TokenKind::Loop) {
+            self.errors.push(e);
+        }
+
+        let body = match cursor.next_tree() {
+            Ok(body) => self.abstract_expression(body),
+            Err(e) => {
+                self.errors.push(e);
+                None
+            }
+        };
+
+        Some(cor::Expression::Loop { body: body? })
     }
 
     fn unwrap_name_tree(&mut self, name_tree: TreeId) -> Option<String> {
@@ -238,7 +647,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
 
                 Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: self.found_child_unwrapping_invalid(tree_id),
+                    found: found_child(self.module, tree_id),
                     span: self.module.span_of(tree_id),
                 })
             }
@@ -258,19 +667,6 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
         }
     }
 
-    fn found_child_unwrapping_invalid(&self, tree_id: TreeId) -> FoundChild {
-        let tree = self.module.trees.get(tree_id);
-        if tree.kind != TreeKind::Invalid {
-            return FoundChild::Tree(tree.kind);
-        }
-        match tree.children.first() {
-            Some(Child::Token(token_id)) => {
-                FoundChild::Token(self.module.tokens.get(*token_id).kind)
-            }
-            _ => FoundChild::Nothing,
-        }
-    }
-
     /// Next meaningful child must be a token of exactly `expected` kind.
     /// Consumes it only on a match; on a mismatch the cursor is left exactly where it was.
     pub fn expect_token(&mut self, expected_kind: TokenKind) -> Result<TokenId, SyntaxError> {
@@ -281,7 +677,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
                 let tree_id = *tree_id;
                 Err(SyntaxError::UnexpectedChild {
                     expected,
-                    found: self.found_child_unwrapping_invalid(tree_id),
+                    found: found_child(self.module, tree_id),
                     span: self.module.span_of(tree_id),
                 })
             }
@@ -335,6 +731,14 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
         self.peek_first_meaningful_child().is_some()
     }
 
+    /// Check whether the next meaningful child is a token of `kind`, without consuming it.
+    pub fn at_token(&mut self, kind: TokenKind) -> bool {
+        matches!(
+            self.peek_first_meaningful_child(),
+            Some(Child::Token(token_id)) if self.module.tokens.get(*token_id).kind == kind
+        )
+    }
+
     /// Skip trivia tokens and return first meaningful child without consuming it.
     fn peek_first_meaningful_child(&mut self) -> Option<&'c Child> {
         while self.in_bounds() && !self.children[self.position].is_meaningful(&self.module.tokens) {
@@ -352,4 +756,21 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
     fn in_bounds(&self) -> bool {
         self.position < self.children.len()
     }
+}
+
+/// Convert [TreeId] to [FoundChild], unwrapping invalid nodes.
+fn found_child(module: &cst::Module, tree_id: TreeId) -> FoundChild {
+    let tree = module.trees.get(tree_id);
+
+    if tree.kind == TreeKind::Invalid {
+        return match tree.children.first() {
+            Some(Child::Token(token_id)) => {
+                let token = module.tokens.get(*token_id);
+                FoundChild::Token(token.kind)
+            }
+            _ => FoundChild::Nothing,
+        };
+    }
+
+    FoundChild::Tree(tree.kind)
 }
