@@ -155,7 +155,7 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                 }
                 CliDebugStage::Cst => {
                     let cst = driver.cst();
-                    println!("{}", cst.pretty_print());
+                    println!("{}", cst.pretty_printer().print());
                     Ok(())
                 }
                 CliDebugStage::Cor => {
