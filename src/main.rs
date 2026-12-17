@@ -161,11 +161,10 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                 CliDebugStage::Cor => {
                     let (cor, _, errors) = driver.cor();
                     println!("{}", cor.pretty_printer().print());
-                    if !errors.is_empty() {
-                        // TODO: diagnostic ouput
-                        eprintln!("some errors were reported.");
+                    match driver.to_reports(errors) {
+                        Some(report) => Err(report),
+                        None => Ok(()),
                     }
-                    Ok(())
                 } //
                   // CliDebugStage::Elaboration => {
                   //     let (ast, symbol_table) = driver

@@ -52,6 +52,13 @@ pub enum DriverError {
     ImplicitOutputFileOverwritesInputFile { path: PathBuf },
 }
 
+#[derive(Debug, Error, Diagnostic)]
+#[error("{n} error{s} occurred", n = errors.len(), s = if errors.len() == 1 { "" } else { "s" })]
+pub struct DriverErrors {
+    #[related]
+    pub errors: Vec<DriverError>,
+}
+
 pub struct Driver {
     input_path: PathBuf,
     source: String,
@@ -218,12 +225,21 @@ impl Driver {
     // }
 
     pub fn to_report(&self, error: DriverError) -> miette::Report {
-        let error: miette::Error = error.into();
-        let source = miette::NamedSource::new(
-            self.input_path.display().to_string(),
-            self.source.to_string(),
-        );
-        error.with_source_code(source)
+        miette::Report::from(error).with_source_code(self.named_source())
+    }
+
+    /// Combine every accumulated error into a single report, or `None` if there were none.
+    pub fn to_reports(&self, errors: Vec<DriverError>) -> Option<miette::Report> {
+        if errors.is_empty() {
+            return None;
+        }
+
+        let report = miette::Report::from(DriverErrors { errors });
+        Some(report.with_source_code(self.named_source()))
+    }
+
+    fn named_source(&self) -> miette::NamedSource<String> {
+        miette::NamedSource::new(self.input_path.display().to_string(), self.source.clone())
     }
 
     pub fn source_position(&self, offset: usize) -> Option<SourcePosition> {
