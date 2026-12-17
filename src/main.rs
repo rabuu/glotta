@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
-use glotta::driver::Driver;
+use glotta::driver::{Driver, DriverError};
 use glotta::util::span::SourcePosition;
 // use glotta::{asm, ast, tacky};
 
@@ -85,6 +85,9 @@ pub enum CliDebugStage {
     Cst,
 
     Cor,
+
+    #[value(alias = "sema")]
+    AnalyzedCor,
     //
     // #[value(alias = "elab")]
     // Elaboration,
@@ -159,12 +162,14 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                     Ok(())
                 }
                 CliDebugStage::Cor => {
-                    let (cor, _, errors) = driver.cor();
+                    let (cor, errors) = driver.cor();
                     println!("{}", cor.pretty_printer().print());
-                    match driver.to_reports(errors) {
-                        Some(report) => Err(report),
-                        None => Ok(()),
-                    }
+                    ok(&driver, errors)
+                }
+                CliDebugStage::AnalyzedCor => {
+                    let (cor, name_map, errors) = driver.analyzed_cor();
+                    println!("{}", cor.pretty_printer().with_name_map(&name_map).print());
+                    ok(&driver, errors)
                 } //
                   // CliDebugStage::Elaboration => {
                   //     let (ast, symbol_table) = driver
@@ -191,6 +196,13 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                   // }
             }
         }
+    }
+}
+
+fn ok(driver: &Driver, errors: Vec<DriverError>) -> miette::Result<()> {
+    match driver.to_reports(errors) {
+        Some(report) => Err(report),
+        None => Ok(()),
     }
 }
 

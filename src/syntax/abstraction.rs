@@ -4,19 +4,19 @@ use crate::syntax::error::{ExpectedChild, FoundChild, SyntaxError};
 use crate::syntax::token::{TokenId, TokenKind};
 use crate::util::arena::TotalMapBuilder;
 
-pub fn abstract_module(module: &cst::Module) -> (cor::Program, cor::SourceMap, Vec<SyntaxError>) {
+pub fn abstract_module<'src>(module: cst::Module<'src>) -> (cor::Program<'src>, Vec<SyntaxError>) {
     ModuleAbstractor::new(module).run()
 }
 
 struct ModuleAbstractor<'src> {
-    module: &'src cst::Module<'src>,
+    module: cst::Module<'src>,
     functions: cor::FunctionArena,
     function_sources: TotalMapBuilder<cor::FunctionId, cor::FunctionSourceMap>,
     errors: Vec<SyntaxError>,
 }
 
 impl<'src> ModuleAbstractor<'src> {
-    pub fn new(module: &'src cst::Module<'src>) -> Self {
+    pub fn new(module: cst::Module<'src>) -> Self {
         Self {
             module,
             functions: cor::FunctionArena::new(),
@@ -25,11 +25,11 @@ impl<'src> ModuleAbstractor<'src> {
         }
     }
 
-    pub fn run(mut self) -> (cor::Program, cor::SourceMap, Vec<SyntaxError>) {
+    pub fn run(mut self) -> (cor::Program<'src>, Vec<SyntaxError>) {
         self.abstract_module();
 
         let Self {
-            module: _,
+            module,
             functions,
             function_sources,
             errors,
@@ -37,12 +37,17 @@ impl<'src> ModuleAbstractor<'src> {
 
         debug_assert_eq!(function_sources.len(), functions.len());
 
-        let program = cor::Program { functions };
         let source_map = cor::SourceMap {
             functions: function_sources.build(),
         };
 
-        (program, source_map, errors)
+        let program = cor::Program {
+            cst: module,
+            source_map,
+            functions,
+        };
+
+        (program, errors)
     }
 
     fn abstract_module(&mut self) {
@@ -58,14 +63,14 @@ impl<'src> ModuleAbstractor<'src> {
             return;
         }
 
-        let mut cursor = ChildrenCursor::new(&root.children, self.module);
+        let mut cursor = ChildrenCursor::new(&root.children, &self.module);
         while cursor.has_next() {
             match cursor.expect_tree(TreeKind::Function) {
                 Ok(function) => {
                     if let Err(e) = cursor.expect_token(TokenKind::Semicolon) {
                         self.errors.push(e);
                     }
-                    match FunctionAbstractor::new(self.module, function).run() {
+                    match FunctionAbstractor::new(&self.module, function).run() {
                         Ok((function, function_source_map)) => {
                             self.functions.push(function);
                             self.function_sources.push(function_source_map);

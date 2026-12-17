@@ -68,6 +68,10 @@ impl<T, I: ArenaId> IndexedVec<T, I> {
         (0..self.elements.len()).into_iter().map(I::from_index)
     }
 
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> {
+        self.elements.iter()
+    }
+
     pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
         self.elements
             .iter()
@@ -106,6 +110,10 @@ impl<T, I: ArenaId> Arena<T, I> {
 
     pub fn ids(&self) -> impl ExactSizeIterator<Item = I> {
         self.0.ids()
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> {
+        self.0.iter()
     }
 
     pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {

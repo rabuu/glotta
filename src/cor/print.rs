@@ -1,33 +1,34 @@
 use std::fmt::Write;
 
+use crate::cor::sema::name_resolution::{FunctionNameMap, NameMap, ResolvedName};
 use crate::cor::{
-    BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionSourceMap, Program,
-    SourceMap,
+    BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
 };
-use crate::syntax::cst;
 use crate::util::arena::ArenaId;
 use crate::util::printer::Printer;
 
-impl Program {
-    pub fn pretty_printer(&self) -> PrettyPrinter<'_> {
+impl<'src> Program<'src> {
+    pub fn pretty_printer<'cor>(&'cor self) -> PrettyPrinter<'src, 'cor> {
         PrettyPrinter::new(self)
     }
 }
 
-pub struct PrettyPrinter<'cor> {
-    program: &'cor Program,
+pub struct PrettyPrinter<'src, 'cor> {
+    program: &'cor Program<'src>,
     indent_width: usize,
     expression_ids: bool,
-    spans: Option<(&'cor cst::Module<'cor>, &'cor SourceMap)>,
+    spans: bool,
+    name_map: Option<&'cor NameMap>,
 }
 
-impl<'cor> PrettyPrinter<'cor> {
-    pub fn new(program: &'cor Program) -> Self {
+impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
+    pub fn new(program: &'cor Program<'src>) -> Self {
         Self {
             program,
             indent_width: 2,
             expression_ids: false,
-            spans: None,
+            spans: false,
+            name_map: None,
         }
     }
 
@@ -41,12 +42,13 @@ impl<'cor> PrettyPrinter<'cor> {
         self
     }
 
-    pub fn show_spans(
-        mut self,
-        module: &'cor cst::Module<'cor>,
-        source_map: &'cor SourceMap,
-    ) -> Self {
-        self.spans = Some((module, source_map));
+    pub fn show_spans(mut self, show: bool) -> Self {
+        self.spans = show;
+        self
+    }
+
+    pub fn with_name_map(mut self, name_map: &'cor NameMap) -> Self {
+        self.name_map = Some(name_map);
         self
     }
 
@@ -60,14 +62,13 @@ impl<'cor> PrettyPrinter<'cor> {
                 for (id, function) in functions {
                     p.newline();
 
-                    let function_source = self
-                        .spans
-                        .map(|(module, source_map)| (module, source_map.functions.get(id)));
-
                     FunctionPrinter {
+                        program: self.program,
+                        function_id: id,
                         function,
                         expression_ids: self.expression_ids,
-                        spans: function_source,
+                        spans: self.spans.then_some(id),
+                        name_map: self.name_map.map(|name_map| name_map.functions.get(id)),
                     }
                     .print(p);
                 }
@@ -79,14 +80,23 @@ impl<'cor> PrettyPrinter<'cor> {
 }
 
 struct FunctionPrinter<'a> {
+    program: &'a Program<'a>,
+    function_id: FunctionId,
     function: &'a Function,
     expression_ids: bool,
-    spans: Option<(&'a cst::Module<'a>, &'a FunctionSourceMap)>,
+    spans: Option<FunctionId>,
+    name_map: Option<&'a FunctionNameMap>,
 }
 
 impl FunctionPrinter<'_> {
     fn print(&self, p: &mut Printer) {
-        write!(p, "[function] {:?}", self.function.name).unwrap();
+        write!(
+            p,
+            "[function] #{} {:?}",
+            self.function_id.index(),
+            self.function.name
+        )
+        .unwrap();
 
         p.indented(|p| {
             p.newline();
@@ -178,9 +188,8 @@ impl FunctionPrinter<'_> {
             }
         };
 
-        if let Some((module, function_source)) = self.spans {
-            let tree = function_source.expressions.get(id);
-            if let Some(span) = module.span_of(*tree) {
+        if let Some(function_id) = self.spans {
+            if let Some(span) = self.program.function_span(function_id) {
                 write!(p, " @{:?}", span.inner).unwrap();
             }
         }
@@ -209,5 +218,13 @@ impl FunctionPrinter<'_> {
     fn print_bound_name(&self, p: &mut Printer, id: BoundNameId) {
         let name = &self.function.bound_names.get(id).name;
         write!(p, "${} {name:?}", id.index()).unwrap();
+
+        if let Some(name_map) = self.name_map {
+            match name_map.bound_names.get(id) {
+                Some(ResolvedName::Function(fid)) => write!(p, " -> #{}", fid.index()).unwrap(),
+                Some(ResolvedName::LocalBinding(nid)) => write!(p, " -> ${}", nid.index()).unwrap(),
+                None => write!(p, " -> UNRESOLVED").unwrap(),
+            }
+        }
     }
 }

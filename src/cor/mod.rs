@@ -1,9 +1,13 @@
 mod print;
+pub mod sema;
 mod source_map;
+
 pub use print::PrettyPrinter;
 pub use source_map::{FunctionSourceMap, SourceMap};
 
+use crate::syntax::cst;
 use crate::util::arena::{Arena, define_arena_id};
+use crate::util::span::Span;
 
 define_arena_id! { pub struct FunctionId; }
 pub type FunctionArena = Arena<Function, FunctionId>;
@@ -17,9 +21,25 @@ pub type BoundNameArena = Arena<BoundName, BoundNameId>;
 define_arena_id! { pub struct ExpressionId; }
 pub type ExpressionArena = Arena<Expression, ExpressionId>;
 
-#[derive(Debug, Clone)]
-pub struct Program {
+#[derive(Debug)]
+pub struct Program<'src> {
+    pub cst: cst::Module<'src>,
+    pub source_map: SourceMap,
     pub functions: FunctionArena,
+}
+
+impl<'src> Program<'src> {
+    pub fn function_span(&self, function: FunctionId) -> Option<Span> {
+        let function_source_map = self.source_map.functions.get(function);
+        let tree = function_source_map.function;
+        self.cst.span_of(tree)
+    }
+
+    pub fn binding_name_span(&self, function: FunctionId, name: BindingNameId) -> Option<Span> {
+        let function_source_map = self.source_map.functions.get(function);
+        let tree = function_source_map.binding_names.get(name);
+        self.cst.span_of(*tree)
+    }
 }
 
 #[derive(Debug, Clone)]
