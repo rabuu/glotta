@@ -1,4 +1,6 @@
+mod print;
 mod source_map;
+pub use print::PrettyPrinter;
 pub use source_map::{FunctionSourceMap, SourceMap};
 
 use crate::util::arena::{Arena, define_arena_id};
