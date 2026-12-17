@@ -6,10 +6,13 @@ use miette::Diagnostic;
 use thiserror::Error;
 use tracing::info;
 
+use crate::cor;
+use crate::syntax::abstraction::abstract_module;
 // use crate::codegen::codegen;
 // use crate::elaboration::{ElaborationError, SymbolTable, elaborate};
 // use crate::lowering::lower;
 use crate::syntax::cst;
+use crate::syntax::error::SyntaxError;
 use crate::syntax::lexing::lex;
 use crate::syntax::parsing::parse;
 use crate::syntax::token::TokenArena;
@@ -21,6 +24,10 @@ type Result<T> = std::result::Result<T, DriverError>;
 pub enum DriverError {
     #[error(transparent)]
     Io(#[from] io::Error),
+
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Syntax(#[from] SyntaxError),
 
     // #[error(transparent)]
     // #[diagnostic(transparent)]
@@ -71,11 +78,20 @@ impl Driver {
         lex(&self.source)
     }
 
-    pub fn cst<'src>(&'src self) -> cst::Module<'src> {
+    pub fn cst(&self) -> cst::Module<'_> {
         let tokens = self.tokens();
 
         info!("parse '{}'", self.input_path.display());
         parse(&self.source, tokens)
+    }
+
+    pub fn cor(&self) -> (cor::Program, cor::SourceMap, Vec<DriverError>) {
+        let cst = self.cst();
+
+        info!("abstract '{}'", self.input_path.display());
+        let (program, source_map, errors) = abstract_module(&cst);
+        let errors = errors.into_iter().map(DriverError::from).collect();
+        (program, source_map, errors)
     }
 
     // pub fn elaborated_ast(&self) -> Result<(ast::Program, SymbolTable)> {

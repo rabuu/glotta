@@ -83,6 +83,8 @@ pub enum CliDebugStage {
 
     #[value(alias = "syntax")]
     Cst,
+
+    Cor,
     //
     // #[value(alias = "elab")]
     // Elaboration,
@@ -154,6 +156,15 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                 CliDebugStage::Cst => {
                     let cst = driver.cst();
                     println!("{}", cst.pretty_print());
+                    Ok(())
+                }
+                CliDebugStage::Cor => {
+                    let (cor, _, errors) = driver.cor();
+                    println!("{:?}", cor);
+                    if !errors.is_empty() {
+                        // TODO: diagnostic ouput
+                        eprintln!("some errors were reported.");
+                    }
                     Ok(())
                 } //
                   // CliDebugStage::Elaboration => {
