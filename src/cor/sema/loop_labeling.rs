@@ -1,175 +1,166 @@
-use crate::ast;
+use crate::cor::sema::error::SemanticError;
+use crate::cor::{Expression, ExpressionId, Function, FunctionId, Program};
+use crate::util::arena::{PartialMap, PartialMapBuilder, TotalMap, TotalMapBuilder};
+use crate::util::span::Span;
 
-use super::{ElaborationError, Result};
+pub type LoopLabelMap = TotalMap<FunctionId, FunctionLoopLabelMap>;
+pub type FunctionLoopLabelMap = PartialMap<ExpressionId, ExpressionId>;
 
-pub fn label_loops(program: &mut ast::Program) -> Result<()> {
-    LoopLabeler {
-        fresh: 1,
-        current_loop_id: None,
-    }
-    .label_program(program)
+pub fn label_loops(program: &Program) -> (LoopLabelMap, Vec<SemanticError>) {
+    LoopLabeler::new(program).run()
 }
 
-struct LoopLabeler {
-    fresh: usize,
-    current_loop_id: Option<usize>,
+struct LoopLabeler<'src, 'cor> {
+    program: &'cor Program<'src>,
+    function_loop_label_maps: TotalMapBuilder<FunctionId, FunctionLoopLabelMap>,
+    errors: Vec<SemanticError>,
 }
 
-impl LoopLabeler {
-    fn label_program(&mut self, program: &mut ast::Program) -> Result<()> {
-        let ast::Program { functions, span: _ } = program;
-
-        for function in functions {
-            self.label_function_definition(function)?;
+impl<'src, 'cor> LoopLabeler<'src, 'cor> {
+    pub fn new(program: &'cor Program<'src>) -> Self {
+        Self {
+            program,
+            function_loop_label_maps: TotalMapBuilder::new(),
+            errors: Vec::new(),
         }
-
-        Ok(())
     }
 
-    fn label_function_definition(&mut self, function: &mut ast::FunctionDefinition) -> Result<()> {
-        let ast::FunctionDefinition {
-            name: _,
-            parameters: _,
-            body,
-            span: _,
-        } = function;
+    pub fn run(mut self) -> (LoopLabelMap, Vec<SemanticError>) {
+        self.label_program();
 
-        self.label_expression(body)
+        let Self {
+            program,
+            function_loop_label_maps,
+            errors,
+        } = self;
+
+        debug_assert_eq!(function_loop_label_maps.len(), program.functions.len());
+        let loop_label_map = function_loop_label_maps.build();
+        (loop_label_map, errors)
     }
 
-    fn label_expression(&mut self, expression: &mut ast::Expression) -> Result<()> {
+    fn label_program(&mut self) {
+        for (function_id, function) in self.program.functions.iter_with_ids() {
+            let (function_loop_label_map, mut errs) =
+                FunctionLoopLabeler::new(self.program, function_id, function).run();
+
+            self.function_loop_label_maps.push(function_loop_label_map);
+            self.errors.append(&mut errs);
+        }
+    }
+}
+
+struct FunctionLoopLabeler<'src, 'cor> {
+    program: &'cor Program<'src>,
+    function_id: FunctionId,
+    function: &'cor Function,
+    current_label: Option<ExpressionId>,
+    loop_labels: PartialMapBuilder<ExpressionId, ExpressionId>,
+    errors: Vec<SemanticError>,
+}
+
+impl<'src, 'cor> FunctionLoopLabeler<'src, 'cor> {
+    pub fn new(
+        program: &'cor Program<'src>,
+        function_id: FunctionId,
+        function: &'cor Function,
+    ) -> Self {
+        Self {
+            program,
+            function_id,
+            function,
+            current_label: None,
+            loop_labels: PartialMapBuilder::new(),
+            errors: Vec::new(),
+        }
+    }
+
+    pub fn run(mut self) -> (FunctionLoopLabelMap, Vec<SemanticError>) {
+        self.label_expression(self.function.body);
+        let function_loop_label_map = self.loop_labels.build();
+        (function_loop_label_map, self.errors)
+    }
+
+    fn label_expression(&mut self, expression_id: ExpressionId) {
+        let expression = self.function.expressions.get(expression_id);
         match expression {
-            ast::Expression::Constant(_) => Ok(()),
-            ast::Expression::Variable(_) => Ok(()),
-            ast::Expression::Declaration(declaration) => self.label_declaration(declaration),
-            ast::Expression::Assignment(assignment) => self.label_assignment(assignment),
-            ast::Expression::BuiltinCall(builtin_call) => self.label_builtin_call(builtin_call),
-            ast::Expression::FunctionCall(function_call) => self.label_function_call(function_call),
-            ast::Expression::Conditional(conditional) => self.label_conditional(conditional),
-            ast::Expression::Block(block) => self.label_block(block),
-            ast::Expression::Loop(loop_expr) => self.label_loop(loop_expr),
-            ast::Expression::Break(break_expr) => self.label_break(break_expr),
-            ast::Expression::Continue(continue_expr) => self.label_continue(continue_expr),
+            Expression::IntegerLiteral(_) => (),
+            Expression::Name(_) => (),
+            Expression::LocalBinding {
+                name: _,
+                initializer,
+            } => self.label_expression(*initializer),
+            Expression::Assignment { lhs, rhs } => {
+                self.label_expression(*lhs);
+                self.label_expression(*rhs);
+            }
+            Expression::BuiltinCall {
+                operator: _,
+                arguments,
+            } => self.label_expressions(arguments),
+            Expression::FunctionCall { name: _, arguments } => self.label_expressions(arguments),
+            Expression::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.label_expression(*condition);
+                self.label_expression(*then_branch);
+                self.label_expression(*else_branch);
+            }
+            Expression::Block {
+                statements,
+                final_expression,
+            } => {
+                self.label_expressions(statements);
+                self.label_expression(*final_expression);
+            }
+            Expression::Loop { body } => self.label_loop(expression_id, *body),
+            Expression::Break => self.label_break(expression_id),
+            Expression::Continue => self.label_continue(expression_id),
         }
     }
 
-    fn label_loop(&mut self, loop_expr: &mut ast::Loop) -> Result<()> {
-        let ast::Loop { id, body, span: _ } = loop_expr;
-
-        *id = self.fresh_id();
-
-        let previous_id = self.current_loop_id;
-        self.current_loop_id = Some(*id);
-        self.label_expression(body)?;
-        self.current_loop_id = previous_id;
-
-        Ok(())
-    }
-
-    fn label_break(&mut self, break_expr: &mut ast::Break) -> Result<()> {
-        let ast::Break { id, span } = break_expr;
-
-        let Some(current_loop_id) = self.current_loop_id else {
-            return Err(ElaborationError::OrphanedBreak { span: *span });
-        };
-
-        *id = current_loop_id;
-
-        Ok(())
-    }
-
-    fn label_continue(&mut self, continue_expr: &mut ast::Continue) -> Result<()> {
-        let ast::Continue { id, span } = continue_expr;
-
-        let Some(current_loop_id) = self.current_loop_id else {
-            return Err(ElaborationError::OrphanedContinue { span: *span });
-        };
-
-        *id = current_loop_id;
-
-        Ok(())
-    }
-
-    fn label_declaration(&mut self, declaration: &mut ast::Declaration) -> Result<()> {
-        let ast::Declaration {
-            variable: _,
-            initializer,
-            span: _,
-        } = declaration;
-
-        self.label_expression(initializer)
-    }
-
-    fn label_assignment(&mut self, assignment: &mut ast::Assignment) -> Result<()> {
-        let ast::Assignment { lhs, rhs, span: _ } = assignment;
-        self.label_expression(lhs)?;
-        self.label_expression(rhs)?;
-        Ok(())
-    }
-
-    fn label_builtin_call(&mut self, builtin_call: &mut ast::BuiltinCall) -> Result<()> {
-        let ast::BuiltinCall {
-            operator: _,
-            arguments,
-            span: _,
-        } = builtin_call;
-
-        self.label_arguments(arguments)
-    }
-
-    fn label_function_call(&mut self, function_call: &mut ast::FunctionCall) -> Result<()> {
-        let ast::FunctionCall {
-            function_name: _,
-            arguments,
-            span: _,
-        } = function_call;
-
-        self.label_arguments(arguments)
-    }
-
-    fn label_arguments(&mut self, arguments: &mut ast::ArgumentList) -> Result<()> {
-        let ast::ArgumentList { arguments, span: _ } = arguments;
-
-        for argument in arguments {
-            self.label_expression(argument)?;
+    fn label_expressions(&mut self, expressions: &[ExpressionId]) {
+        for expression in expressions {
+            self.label_expression(*expression);
         }
-
-        Ok(())
     }
 
-    fn label_conditional(&mut self, conditional: &mut ast::Conditional) -> Result<()> {
-        let ast::Conditional {
-            condition,
-            then_branch,
-            else_branch,
-            span: _,
-        } = conditional;
-
-        self.label_expression(condition)?;
-        self.label_expression(then_branch)?;
-        self.label_expression(else_branch)?;
-
-        Ok(())
+    fn label_loop(&mut self, loop_id: ExpressionId, body: ExpressionId) {
+        let previous_label = self.current_label;
+        self.current_label = Some(loop_id);
+        self.label_expression(body);
+        self.current_label = previous_label;
     }
 
-    fn label_block(&mut self, block: &mut ast::Block) -> Result<()> {
-        let ast::Block {
-            statements,
-            final_expression,
-            span: _,
-        } = block;
-
-        for statement in statements {
-            self.label_expression(statement)?;
+    fn label_break(&mut self, break_id: ExpressionId) {
+        match self.current_label {
+            Some(loop_label) => {
+                let prev = self.loop_labels.insert(break_id, loop_label);
+                debug_assert!(prev.is_none(), "every break is visited exactly once")
+            }
+            None => self.errors.push(SemanticError::OrphanedBreak {
+                span: self.expression_span(break_id),
+            }),
         }
-        self.label_expression(final_expression)?;
-
-        Ok(())
     }
 
-    fn fresh_id(&mut self) -> usize {
-        let id = self.fresh;
-        self.fresh += 1;
-        id
+    fn label_continue(&mut self, continue_id: ExpressionId) {
+        match self.current_label {
+            Some(loop_label) => {
+                let prev = self.loop_labels.insert(continue_id, loop_label);
+                debug_assert!(prev.is_none(), "every break is visited exactly once")
+            }
+            None => self.errors.push(SemanticError::OrphanedContinue {
+                span: self.expression_span(continue_id),
+            }),
+        }
+    }
+
+    fn expression_span(&self, expression_id: ExpressionId) -> Option<Span> {
+        let function_source_map = self.program.source_map.functions.get(self.function_id);
+        let tree = function_source_map.expressions.get(expression_id);
+        self.program.cst.span_of(*tree)
     }
 }

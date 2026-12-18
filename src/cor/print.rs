@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use crate::cor::sema::Analysis;
+use crate::cor::sema::loop_labeling::{FunctionLoopLabelMap, LoopLabelMap};
 use crate::cor::sema::name_resolution::{FunctionNameMap, NameMap, ResolvedName};
 use crate::cor::{
     BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
@@ -19,6 +21,7 @@ pub struct PrettyPrinter<'src, 'cor> {
     expression_ids: bool,
     spans: bool,
     name_map: Option<&'cor NameMap>,
+    loop_label_map: Option<&'cor LoopLabelMap>,
 }
 
 impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
@@ -29,6 +32,7 @@ impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
             expression_ids: false,
             spans: false,
             name_map: None,
+            loop_label_map: None,
         }
     }
 
@@ -52,6 +56,22 @@ impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
         self
     }
 
+    pub fn with_loop_label_map(mut self, loop_label_map: &'cor LoopLabelMap) -> Self {
+        self.loop_label_map = Some(loop_label_map);
+        self.expression_ids = true;
+        self
+    }
+
+    pub fn with_analysis(self, analysis: &'cor Analysis) -> Self {
+        let Analysis {
+            name_map,
+            loop_label_map,
+        } = analysis;
+
+        self.with_name_map(name_map)
+            .with_loop_label_map(loop_label_map)
+    }
+
     pub fn print(self) -> String {
         let mut printer = Printer::new(self.indent_width);
         write!(printer, "[program]").unwrap();
@@ -69,6 +89,9 @@ impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
                         expression_ids: self.expression_ids,
                         spans: self.spans.then_some(id),
                         name_map: self.name_map.map(|name_map| name_map.get(id)),
+                        loop_label_map: self
+                            .loop_label_map
+                            .map(|loop_label_map| loop_label_map.get(id)),
                     }
                     .print(p);
                 }
@@ -86,6 +109,7 @@ struct FunctionPrinter<'a> {
     expression_ids: bool,
     spans: Option<FunctionId>,
     name_map: Option<&'a FunctionNameMap>,
+    loop_label_map: Option<&'a FunctionLoopLabelMap>,
 }
 
 impl FunctionPrinter<'_> {
@@ -192,6 +216,12 @@ impl FunctionPrinter<'_> {
             if let Some(span) = self.program.function_span(function_id) {
                 write!(p, " @{:?}", span.inner).unwrap();
             }
+        }
+
+        if let Some(loop_label_map) = self.loop_label_map
+            && let Some(label) = loop_label_map.get(id)
+        {
+            write!(p, " ==> loop e{}", label.index()).unwrap()
         }
 
         self.print_expression_children(p, &children);

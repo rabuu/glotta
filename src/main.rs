@@ -2,13 +2,11 @@ use std::fmt;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-// use miette::IntoDiagnostic;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::EnvFilter;
 
 use glotta::driver::{Driver, DriverError};
 use glotta::util::span::SourcePosition;
-// use glotta::{asm, ast, tacky};
 
 #[derive(Debug, Parser)]
 #[clap(version, about = None, long_about = None)]
@@ -167,8 +165,9 @@ fn run(cli: CliArgs) -> miette::Result<()> {
                     ok(&driver, errors)
                 }
                 CliDebugStage::AnalyzedCor => {
-                    let (cor, name_map, errors) = driver.analyzed_cor();
-                    println!("{}", cor.pretty_printer().with_name_map(&name_map).print());
+                    let (cor, analysis, errors) = driver.analyzed_cor();
+                    println!("{}", cor.pretty_printer().with_analysis(&analysis).print());
+
                     ok(&driver, errors)
                 } //
                   // CliDebugStage::Elaboration => {

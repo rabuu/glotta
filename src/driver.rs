@@ -7,9 +7,9 @@ use thiserror::Error;
 use tracing::info;
 
 use crate::cor;
-use crate::cor::sema::analyze;
 use crate::cor::sema::error::SemanticError;
 use crate::cor::sema::name_resolution::NameMap;
+use crate::cor::sema::{Analysis, analyze};
 use crate::syntax::abstraction::abstract_module;
 // use crate::codegen::codegen;
 // use crate::elaboration::{ElaborationError, SymbolTable, elaborate};
@@ -99,7 +99,7 @@ impl Driver {
         parse(&self.source, tokens)
     }
 
-    pub fn cor(&self) -> (cor::Program, Vec<DriverError>) {
+    pub fn cor(&self) -> (cor::Program<'_>, Vec<DriverError>) {
         let cst = self.cst();
 
         info!("abstract '{}'", self.input_path.display());
@@ -108,23 +108,15 @@ impl Driver {
         (cor, errors)
     }
 
-    pub fn analyzed_cor(&self) -> (cor::Program, NameMap, Vec<DriverError>) {
+    pub fn analyzed_cor(&self) -> (cor::Program<'_>, Analysis, Vec<DriverError>) {
         let (cor, mut errors) = self.cor();
 
         info!("analyze '{}'", self.input_path.display());
-        let (name_map, errs) = analyze(&cor);
+        let (analysis, errs) = analyze(&cor);
         errors.extend(errs.into_iter().map(DriverError::from));
-        (cor, name_map, errors)
+        (cor, analysis, errors)
     }
 
-    // pub fn elaborated_ast(&self) -> Result<(ast::Program, SymbolTable)> {
-    //     let mut ast = self.ast()?;
-    //
-    //     info!("elaborate '{}'", self.input_path.display());
-    //     let symbol_table = elaborate(&mut ast).map_err(DriverError::Elaboration)?;
-    //     Ok((ast, symbol_table))
-    // }
-    //
     // pub fn tacky(&self) -> Result<tacky::Program> {
     //     let (ast, _) = self.elaborated_ast()?;
     //
