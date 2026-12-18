@@ -68,7 +68,7 @@ impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
                         function,
                         expression_ids: self.expression_ids,
                         spans: self.spans.then_some(id),
-                        name_map: self.name_map.map(|name_map| name_map.functions.get(id)),
+                        name_map: self.name_map.map(|name_map| name_map.get(id)),
                     }
                     .print(p);
                 }
@@ -220,7 +220,7 @@ impl FunctionPrinter<'_> {
         write!(p, "${} {name:?}", id.index()).unwrap();
 
         if let Some(name_map) = self.name_map {
-            match name_map.bound_names.get(id) {
+            match name_map.get(id) {
                 Some(ResolvedName::Function(fid)) => write!(p, " -> #{}", fid.index()).unwrap(),
                 Some(ResolvedName::LocalBinding(nid)) => write!(p, " -> %{}", nid.index()).unwrap(),
                 None => write!(p, " -> UNRESOLVED").unwrap(),

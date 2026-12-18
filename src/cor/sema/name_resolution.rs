@@ -11,15 +11,8 @@ pub enum ResolvedName {
     LocalBinding(BindingNameId),
 }
 
-#[derive(Debug)]
-pub struct NameMap {
-    pub functions: TotalMap<FunctionId, FunctionNameMap>,
-}
-
-#[derive(Debug)]
-pub struct FunctionNameMap {
-    pub bound_names: TotalMap<BoundNameId, Option<ResolvedName>>,
-}
+pub type NameMap = TotalMap<FunctionId, FunctionNameMap>;
+pub type FunctionNameMap = TotalMap<BoundNameId, Option<ResolvedName>>;
 
 pub fn resolve_names(program: &Program) -> (NameMap, Vec<SemanticError>) {
     NameResolver::new(program).run()
@@ -52,11 +45,7 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
         } = self;
 
         debug_assert_eq!(function_name_maps.len(), program.functions.len());
-
-        let name_map = NameMap {
-            functions: function_name_maps.build(),
-        };
-
+        let name_map = function_name_maps.build();
         (name_map, errors)
     }
 
@@ -131,13 +120,8 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
 
     pub fn run(mut self) -> (FunctionNameMap, Vec<SemanticError>) {
         self.resolve_function();
-
         debug_assert_eq!(self.name_bindings.len(), self.function.bound_names.len());
-
-        let function_name_map = FunctionNameMap {
-            bound_names: self.name_bindings.build(),
-        };
-
+        let function_name_map = self.name_bindings.build();
         (function_name_map, self.errors)
     }
 
