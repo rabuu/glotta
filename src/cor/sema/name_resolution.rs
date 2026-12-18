@@ -162,13 +162,19 @@ impl<'cor> FunctionNameResolver<'cor> {
 
         self.scopes.push(function_scope);
 
-        self.resolve_expression(*body);
+        self.resolve_expression_in_new_scope(*body);
 
         self.scopes.pop().expect("function scope");
     }
 
-    fn resolve_expression(&mut self, expression: ExpressionId) {
-        let expression = self.function.expressions.get(expression);
+    fn resolve_expression_in_new_scope(&mut self, expression_id: ExpressionId) {
+        self.scopes.push(Vec::new());
+        self.resolve_expression_in_current_scope(expression_id);
+        self.scopes.pop().expect("expression scope");
+    }
+
+    fn resolve_expression_in_current_scope(&mut self, expression_id: ExpressionId) {
+        let expression = self.function.expressions.get(expression_id);
         match expression {
             Expression::Name(bound_name_id) => self.resolve_bound_name(*bound_name_id),
             Expression::LocalBinding { name, initializer } => {
@@ -191,7 +197,7 @@ impl<'cor> FunctionNameResolver<'cor> {
             | Expression::Break
             | Expression::Continue => expression
                 .subexpressions()
-                .for_each(|e| self.resolve_expression(e)),
+                .for_each(|e| self.resolve_expression_in_new_scope(e)),
         }
     }
 
@@ -220,7 +226,7 @@ impl<'cor> FunctionNameResolver<'cor> {
     fn resolve_local_binding(&mut self, binding_name_id: BindingNameId, initializer: ExpressionId) {
         let binding_name = &self.function.binding_names.get(binding_name_id).name;
 
-        self.resolve_expression(initializer);
+        self.resolve_expression_in_new_scope(initializer);
 
         self.scopes
             .last_mut()
@@ -233,13 +239,17 @@ impl<'cor> FunctionNameResolver<'cor> {
 
     fn resolve_function_call(&mut self, bound_name_id: BoundNameId, arguments: &[ExpressionId]) {
         self.resolve_bound_name(bound_name_id);
-        arguments.iter().for_each(|a| self.resolve_expression(*a));
+        arguments
+            .iter()
+            .for_each(|a| self.resolve_expression_in_new_scope(*a));
     }
 
     fn resolve_block(&mut self, statements: &[ExpressionId], final_expression: ExpressionId) {
         self.scopes.push(Vec::new());
-        statements.iter().for_each(|s| self.resolve_expression(*s));
-        self.resolve_expression(final_expression);
+        statements
+            .iter()
+            .for_each(|s| self.resolve_expression_in_current_scope(*s));
+        self.resolve_expression_in_current_scope(final_expression);
         self.scopes.pop().expect("block scope");
     }
 
