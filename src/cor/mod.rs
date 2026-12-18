@@ -40,6 +40,18 @@ impl<'src> Program<'src> {
         let tree = function_source_map.binding_names.get(name);
         self.cst.span_of(*tree)
     }
+
+    pub fn bound_name_span(&self, function: FunctionId, name: BoundNameId) -> Option<Span> {
+        let function_source_map = self.source_map.functions.get(function);
+        let tree = function_source_map.bound_names.get(name);
+        self.cst.span_of(*tree)
+    }
+
+    pub fn expression_span(&self, function: FunctionId, expression: ExpressionId) -> Option<Span> {
+        let function_source_map = self.source_map.functions.get(function);
+        let tree = function_source_map.expressions.get(expression);
+        self.cst.span_of(*tree)
+    }
 }
 
 #[derive(Debug, Clone)]

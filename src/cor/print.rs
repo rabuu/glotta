@@ -222,7 +222,7 @@ impl FunctionPrinter<'_> {
         if let Some(name_map) = self.name_map {
             match name_map.bound_names.get(id) {
                 Some(ResolvedName::Function(fid)) => write!(p, " -> #{}", fid.index()).unwrap(),
-                Some(ResolvedName::LocalBinding(nid)) => write!(p, " -> ${}", nid.index()).unwrap(),
+                Some(ResolvedName::LocalBinding(nid)) => write!(p, " -> %{}", nid.index()).unwrap(),
                 None => write!(p, " -> UNRESOLVED").unwrap(),
             }
         }

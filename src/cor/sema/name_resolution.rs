@@ -1,6 +1,9 @@
 use crate::cor::sema::error::SemanticError;
-use crate::cor::{BindingNameId, BoundNameId, Function, FunctionId, Program};
+use crate::cor::{
+    BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
+};
 use crate::util::arena::{TotalMap, TotalMapBuilder};
+use crate::util::span::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolvedName {
@@ -19,7 +22,7 @@ pub struct FunctionNameMap {
 }
 
 pub fn resolve_names(program: &Program) -> (NameMap, Vec<SemanticError>) {
-    dbg!(NameResolver::new(program).run())
+    NameResolver::new(program).run()
 }
 
 type Scope = Vec<(String, ResolvedName)>;
@@ -43,13 +46,15 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
         self.resolve_program();
 
         let Self {
-            program: _,
-            function_name_maps: name_map_builder,
+            program,
+            function_name_maps,
             errors,
         } = self;
 
+        debug_assert_eq!(function_name_maps.len(), program.functions.len());
+
         let name_map = NameMap {
-            functions: name_map_builder.build(),
+            functions: function_name_maps.build(),
         };
 
         (name_map, errors)
@@ -125,6 +130,10 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
     }
 
     pub fn run(mut self) -> (FunctionNameMap, Vec<SemanticError>) {
+        self.resolve_function();
+
+        debug_assert_eq!(self.name_bindings.len(), self.function.bound_names.len());
+
         let function_name_map = FunctionNameMap {
             bound_names: self.name_bindings.build(),
         };
@@ -153,9 +162,7 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
             {
                 self.errors.push(SemanticError::DuplicateParameter {
                     name: parameter_name,
-                    span: self
-                        .program
-                        .binding_name_span(self.function_id, *parameter_id),
+                    span: self.binding_name_span(*parameter_id),
                 });
             } else {
                 let resolved = ResolvedName::LocalBinding(*parameter_id);
@@ -165,172 +172,106 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
 
         self.scopes.push(function_scope);
 
-        self.resolve_expression(body);
+        self.resolve_expression(*body);
 
         self.scopes.pop().expect("function scope");
     }
-}
 
-// fn resolve_expression(&mut self, expression: &mut cor::Expression) -> Result<()> {
-//     match expression {
-//         cor::Expression::Constant(_) => Ok(()),
-//         cor::Expression::Variable(variable) => self.resolve_variable(variable),
-//         cor::Expression::Declaration(declaration) => self.resolve_declaration(declaration),
-//         cor::Expression::Assignment(assignment) => self.resolve_assignment(assignment),
-//         cor::Expression::BuiltinCall(call) => self.resolve_builtin_call(call),
-//         cor::Expression::FunctionCall(call) => self.resolve_function_call(call),
-//         cor::Expression::Conditional(conditional) => self.resolve_conditional(conditional),
-//         cor::Expression::Block(block) => self.resolve_block(block),
-//         cor::Expression::Loop(loop_expr) => self.resolve_loop(loop_expr),
-//         cor::Expression::Break(cor::Break { id: _, span: _ }) => Ok(()),
-//         cor::Expression::Continue(_) => Ok(()),
-//     }
-// }
-//
-// fn resolve_variable(&mut self, variable: &mut cor::Variable) -> Result<()> {
-//     let cor::Variable { name } = variable;
-//     self.resolve_name(name)
-// }
-//
-// fn resolve_declaration(&mut self, declaration: &mut cor::Declaration) -> Result<()> {
-//     let cor::Declaration {
-//         variable,
-//         initializer,
-//         span: _,
-//     } = declaration;
-//     let cor::Variable { name: variable } = variable;
-//     let cor::Name {
-//         identifier: variable,
-//         id,
-//         span: _,
-//     } = variable;
-//
-//     self.resolve_expression(initializer)?;
-//
-//     *id = self.fresh_id();
-//
-//     self.scopes
-//         .last_mut()
-//         .expect("there must always be at least one scope")
-//         .insert(variable.to_string(), *id);
-//
-//     Ok(())
-// }
-//
-// fn resolve_assignment(&mut self, assignment: &mut cor::Assignment) -> Result<()> {
-//     let cor::Assignment { lhs, rhs, span: _ } = assignment;
-//
-//     self.resolve_expression(&mut *lhs)?;
-//     self.resolve_expression(&mut *rhs)?;
-//
-//     Ok(())
-// }
-//
-// fn resolve_builtin_call(&mut self, builtin_call: &mut cor::BuiltinCall) -> Result<()> {
-//     let cor::BuiltinCall {
-//         operator: _,
-//         arguments,
-//         span: _,
-//     } = builtin_call;
-//
-//     self.resolve_arguments(arguments)?;
-//
-//     Ok(())
-// }
-//
-// fn resolve_function_call(&mut self, function_call: &mut cor::FunctionCall) -> Result<()> {
-//     let cor::FunctionCall {
-//         function_name,
-//         arguments,
-//         span: _,
-//     } = function_call;
-//
-//     self.resolve_name(function_name)?;
-//     self.resolve_arguments(arguments)?;
-//
-//     Ok(())
-// }
-//
-// fn resolve_arguments(&mut self, arguments: &mut cor::ArgumentList) -> Result<()> {
-//     let cor::ArgumentList { arguments, span: _ } = arguments;
-//
-//     for argument in arguments {
-//         self.resolve_expression(argument)?;
-//     }
-//
-//     Ok(())
-// }
-//
-// fn resolve_conditional(&mut self, conditional: &mut cor::Conditional) -> Result<()> {
-//     let cor::Conditional {
-//         condition,
-//         then_branch,
-//         else_branch,
-//         span: _,
-//     } = conditional;
-//
-//     self.resolve_expression(condition)?;
-//     self.resolve_expression(then_branch)?;
-//     self.resolve_expression(else_branch)?;
-//
-//     Ok(())
-// }
-//
-// fn resolve_block(&mut self, block: &mut cor::Block) -> Result<()> {
-//     let cor::Block {
-//         statements,
-//         final_expression,
-//         span: _,
-//     } = block;
-//
-//     self.scopes.push(HashMap::new());
-//
-//     for statement in statements {
-//         self.resolve_expression(statement)?;
-//     }
-//     self.resolve_expression(final_expression)?;
-//
-//     self.scopes.pop();
-//
-//     Ok(())
-// }
-//
-// fn resolve_loop(&mut self, loop_expr: &mut cor::Loop) -> Result<()> {
-//     let cor::Loop {
-//         id: _,
-//         body,
-//         span: _,
-//     } = loop_expr;
-//
-//     self.resolve_expression(body)
-// }
-//
-// fn resolve_name(&self, name: &mut cor::Name) -> Result<()> {
-//     let cor::Name {
-//         id,
-//         identifier,
-//         span,
-//     } = name;
-//
-//     match self
-//         .scopes
-//         .iter()
-//         .rev()
-//         .find_map(|scope| scope.get(identifier).copied())
-//     {
-//         Some(lookup) => {
-//             *id = lookup;
-//             Ok(())
-//         }
-//         None => Err(ElaborationError::NameNotBound {
-//             name: identifier.clone(),
-//             span: *span,
-//         }),
-//     }
-// }
-//
-// fn fresh_id(&mut self) -> Id {
-//     let id = self.fresh;
-//     self.fresh += 1;
-//     id
-// }
+    fn resolve_expression(&mut self, expression: ExpressionId) {
+        let expression = self.function.expressions.get(expression);
+        match expression {
+            Expression::IntegerLiteral(_) => (),
+            Expression::Name(bound_name_id) => self.resolve_bound_name(*bound_name_id),
+            Expression::LocalBinding { name, initializer } => {
+                self.resolve_local_binding(*name, *initializer)
+            }
+            Expression::Assignment { lhs, rhs } => {
+                self.resolve_expression(*lhs);
+                self.resolve_expression(*rhs);
+            }
+            Expression::BuiltinCall {
+                operator: _,
+                arguments,
+            } => self.resolve_expressions(arguments),
+            Expression::FunctionCall { name, arguments } => {
+                self.resolve_bound_name(*name);
+                self.resolve_expressions(arguments)
+            }
+            Expression::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.resolve_expression(*condition);
+                self.resolve_expression(*then_branch);
+                self.resolve_expression(*else_branch);
+            }
+            Expression::Block {
+                statements,
+                final_expression,
+            } => self.resolve_block(statements, *final_expression),
+            Expression::Loop { body } => self.resolve_expression(*body),
+            Expression::Break => (),
+            Expression::Continue => (),
+        }
+    }
+
+    fn resolve_expressions(&mut self, expressions: &[ExpressionId]) {
+        for expression in expressions {
+            self.resolve_expression(*expression);
+        }
+    }
+
+    fn resolve_bound_name(&mut self, bound_name_id: BoundNameId) {
+        let bound_name = &self.function.bound_names.get(bound_name_id).name;
+
+        match self
+            .scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.iter().rfind(|(name, _)| bound_name == name))
+        {
+            Some((_, resolved_name)) => {
+                self.name_bindings.push(Some(*resolved_name));
+            }
+            None => {
+                self.name_bindings.push(None);
+                self.errors.push(SemanticError::NameNotBound {
+                    name: bound_name.clone(),
+                    span: self.bound_name_span(bound_name_id),
+                })
+            }
+        }
+    }
+
+    fn resolve_local_binding(&mut self, binding_name_id: BindingNameId, initializer: ExpressionId) {
+        let binding_name = &self.function.binding_names.get(binding_name_id).name;
+
+        self.scopes
+            .last_mut()
+            .expect("there must be at least one scope")
+            .push((
+                binding_name.clone(),
+                ResolvedName::LocalBinding(binding_name_id),
+            ));
+
+        self.resolve_expression(initializer);
+    }
+
+    fn resolve_block(&mut self, statements: &[ExpressionId], final_expression: ExpressionId) {
+        self.scopes.push(Vec::new());
+        self.resolve_expressions(statements);
+        self.resolve_expression(final_expression);
+        self.scopes.pop().expect("block scope");
+    }
+
+    fn binding_name_span(&self, binding_name_id: BindingNameId) -> Option<Span> {
+        self.program
+            .binding_name_span(self.function_id, binding_name_id)
+    }
+
+    fn bound_name_span(&self, bound_name_id: BoundNameId) -> Option<Span> {
+        self.program
+            .bound_name_span(self.function_id, bound_name_id)
+    }
+}
