@@ -9,14 +9,14 @@ use crate::cor::{
 use crate::util::arena::ArenaId;
 use crate::util::printer::Printer;
 
-impl<'src> Program<'src> {
-    pub fn pretty_printer<'cor>(&'cor self) -> PrettyPrinter<'src, 'cor> {
+impl Program {
+    pub fn pretty_printer<'cor>(&'cor self) -> PrettyPrinter<'cor> {
         PrettyPrinter::new(self)
     }
 }
 
-pub struct PrettyPrinter<'src, 'cor> {
-    program: &'cor Program<'src>,
+pub struct PrettyPrinter<'cor> {
+    program: &'cor Program,
     indent_width: usize,
     expression_ids: bool,
     spans: bool,
@@ -24,8 +24,8 @@ pub struct PrettyPrinter<'src, 'cor> {
     loop_label_map: Option<&'cor LoopLabelMap>,
 }
 
-impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
-    pub fn new(program: &'cor Program<'src>) -> Self {
+impl<'cor> PrettyPrinter<'cor> {
+    pub fn new(program: &'cor Program) -> Self {
         Self {
             program,
             indent_width: 2,
@@ -102,14 +102,14 @@ impl<'src, 'cor> PrettyPrinter<'src, 'cor> {
     }
 }
 
-struct FunctionPrinter<'a> {
-    program: &'a Program<'a>,
+struct FunctionPrinter<'cor> {
+    program: &'cor Program,
     function_id: FunctionId,
-    function: &'a Function,
+    function: &'cor Function,
     expression_ids: bool,
     spans: Option<FunctionId>,
-    name_map: Option<&'a FunctionNameMap>,
-    loop_label_map: Option<&'a FunctionLoopLabelMap>,
+    name_map: Option<&'cor FunctionNameMap>,
+    loop_label_map: Option<&'cor FunctionLoopLabelMap>,
 }
 
 impl FunctionPrinter<'_> {
@@ -213,9 +213,14 @@ impl FunctionPrinter<'_> {
         };
 
         if let Some(function_id) = self.spans {
-            if let Some(span) = self.program.function_span(function_id) {
-                write!(p, " @{:?}", span.inner).unwrap();
-            }
+            let span = self
+                .program
+                .source_map
+                .functions
+                .get(function_id)
+                .expressions
+                .get(id);
+            write!(p, " @{span:?}").unwrap();
         }
 
         if let Some(loop_label_map) = self.loop_label_map

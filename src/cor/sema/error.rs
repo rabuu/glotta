@@ -9,33 +9,33 @@ pub enum SemanticError {
     DuplicateFunction {
         name: String,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The parameter `{name}` is declared multiple times.")]
     DuplicateParameter {
         name: String,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The name `{name}` is not bound.")]
     NameNotBound {
         name: String,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The `break` expression is not enclosed by a loop.")]
     OrphanedBreak {
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The `continue` expression is not enclosed by a loop.")]
     OrphanedContinue {
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("Expected {expected} arguments for builtin call, but got {got}.")]
@@ -43,7 +43,7 @@ pub enum SemanticError {
         expected: usize,
         got: usize,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("Expected {expected} arguments for function call, but got {got}.")]
@@ -51,20 +51,20 @@ pub enum SemanticError {
         expected: usize,
         got: usize,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The name `{name}` is not a function.")]
     NotAFunction {
         name: String,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 
     #[error("The name `{name}` is not a variable.")]
     NotAVariable {
         name: String,
         #[label]
-        span: Option<Span>,
+        span: Span,
     },
 }

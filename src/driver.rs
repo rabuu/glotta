@@ -99,16 +99,16 @@ impl Driver {
         parse(&self.source, tokens)
     }
 
-    pub fn cor(&self) -> (cor::Program<'_>, Vec<DriverError>) {
+    pub fn cor(&self) -> (cor::Program, Vec<DriverError>) {
         let cst = self.cst();
 
         info!("abstract '{}'", self.input_path.display());
-        let (cor, errors) = abstract_module(cst);
+        let (cor, errors) = abstract_module(&cst);
         let errors = errors.into_iter().map(DriverError::from).collect();
         (cor, errors)
     }
 
-    pub fn analyzed_cor(&self) -> (cor::Program<'_>, Analysis, Vec<DriverError>) {
+    pub fn analyzed_cor(&self) -> (cor::Program, Analysis, Vec<DriverError>) {
         let (cor, mut errors) = self.cor();
 
         info!("analyze '{}'", self.input_path.display());

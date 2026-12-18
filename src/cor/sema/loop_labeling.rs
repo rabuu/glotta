@@ -10,14 +10,14 @@ pub fn label_loops(program: &Program) -> (LoopLabelMap, Vec<SemanticError>) {
     LoopLabeler::new(program).run()
 }
 
-struct LoopLabeler<'src, 'cor> {
-    program: &'cor Program<'src>,
+struct LoopLabeler<'cor> {
+    program: &'cor Program,
     function_loop_label_maps: TotalMapFillBuilder<FunctionId, FunctionLoopLabelMap>,
     errors: Vec<SemanticError>,
 }
 
-impl<'src, 'cor> LoopLabeler<'src, 'cor> {
-    pub fn new(program: &'cor Program<'src>) -> Self {
+impl<'cor> LoopLabeler<'cor> {
+    pub fn new(program: &'cor Program) -> Self {
         Self {
             program,
             function_loop_label_maps: TotalMapFillBuilder::new(&program.functions),
@@ -53,8 +53,8 @@ impl<'src, 'cor> LoopLabeler<'src, 'cor> {
     }
 }
 
-struct FunctionLoopLabeler<'src, 'cor> {
-    program: &'cor Program<'src>,
+struct FunctionLoopLabeler<'cor> {
+    program: &'cor Program,
     function_id: FunctionId,
     function: &'cor Function,
     current_label: Option<ExpressionId>,
@@ -62,12 +62,8 @@ struct FunctionLoopLabeler<'src, 'cor> {
     errors: Vec<SemanticError>,
 }
 
-impl<'src, 'cor> FunctionLoopLabeler<'src, 'cor> {
-    pub fn new(
-        program: &'cor Program<'src>,
-        function_id: FunctionId,
-        function: &'cor Function,
-    ) -> Self {
+impl<'cor> FunctionLoopLabeler<'cor> {
+    pub fn new(program: &'cor Program, function_id: FunctionId, function: &'cor Function) -> Self {
         Self {
             program,
             function_id,
@@ -136,9 +132,13 @@ impl<'src, 'cor> FunctionLoopLabeler<'src, 'cor> {
         }
     }
 
-    fn expression_span(&self, expression_id: ExpressionId) -> Option<Span> {
-        let function_source_map = self.program.source_map.functions.get(self.function_id);
-        let tree = function_source_map.expressions.get(expression_id);
-        self.program.cst.span_of(*tree)
+    fn expression_span(&self, expression_id: ExpressionId) -> Span {
+        *self
+            .program
+            .source_map
+            .functions
+            .get(self.function_id)
+            .expressions
+            .get(expression_id)
     }
 }

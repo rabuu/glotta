@@ -3,20 +3,21 @@ use crate::syntax::cst::{self, Child, TreeId, TreeKind};
 use crate::syntax::error::{ExpectedChild, FoundChild, SyntaxError};
 use crate::syntax::token::{TokenId, TokenKind};
 use crate::util::arena::TotalMapPushBuilder;
+use crate::util::span::Span;
 
-pub fn abstract_module<'src>(module: cst::Module<'src>) -> (cor::Program<'src>, Vec<SyntaxError>) {
+pub fn abstract_module<'src>(module: &cst::Module<'src>) -> (cor::Program, Vec<SyntaxError>) {
     ModuleAbstractor::new(module).run()
 }
 
 struct ModuleAbstractor<'src> {
-    module: cst::Module<'src>,
+    module: &'src cst::Module<'src>,
     functions: cor::FunctionArena,
     function_sources: TotalMapPushBuilder<cor::FunctionId, cor::FunctionSourceMap>,
     errors: Vec<SyntaxError>,
 }
 
 impl<'src> ModuleAbstractor<'src> {
-    pub fn new(module: cst::Module<'src>) -> Self {
+    pub fn new(module: &'src cst::Module<'src>) -> Self {
         Self {
             module,
             functions: cor::FunctionArena::new(),
@@ -25,11 +26,11 @@ impl<'src> ModuleAbstractor<'src> {
         }
     }
 
-    pub fn run(mut self) -> (cor::Program<'src>, Vec<SyntaxError>) {
+    pub fn run(mut self) -> (cor::Program, Vec<SyntaxError>) {
         self.abstract_module();
 
         let Self {
-            module,
+            module: _,
             functions,
             function_sources,
             errors,
@@ -42,7 +43,6 @@ impl<'src> ModuleAbstractor<'src> {
         };
 
         let program = cor::Program {
-            cst: module,
             source_map,
             functions,
         };
@@ -58,7 +58,7 @@ impl<'src> ModuleAbstractor<'src> {
             self.errors.push(SyntaxError::UnexpectedChild {
                 expected: ExpectedChild::Tree(TreeKind::Module),
                 found: FoundChild::Tree(root.kind),
-                span: self.module.span_of(root_id),
+                span: self.module.tree_span(root_id),
             });
             return;
         }
@@ -92,9 +92,9 @@ struct FunctionAbstractor<'src> {
     binding_names: cor::BindingNameArena,
     bound_names: cor::BoundNameArena,
     expressions: cor::ExpressionArena,
-    binding_name_sources: TotalMapPushBuilder<cor::BindingNameId, TreeId>,
-    bound_name_sources: TotalMapPushBuilder<cor::BoundNameId, TreeId>,
-    expression_sources: TotalMapPushBuilder<cor::ExpressionId, TreeId>,
+    binding_name_sources: TotalMapPushBuilder<cor::BindingNameId, Span>,
+    bound_name_sources: TotalMapPushBuilder<cor::BoundNameId, Span>,
+    expression_sources: TotalMapPushBuilder<cor::ExpressionId, Span>,
     parameters: Vec<cor::BindingNameId>,
     body: Option<cor::ExpressionId>,
     errors: Vec<SyntaxError>,
@@ -136,8 +136,11 @@ impl<'src> FunctionAbstractor<'src> {
                 body: self.body.expect("no errors means body was lowered"),
             },
             cor::FunctionSourceMap {
-                function: self.function_tree,
-                name: self.name_tree.expect("no errors means name was found"),
+                function: self.module.tree_span(self.function_tree).unwrap(),
+                name: self
+                    .module
+                    .tree_span(self.name_tree.expect("no errors means name was found"))
+                    .unwrap(),
                 binding_names: self.binding_name_sources.build(),
                 bound_names: self.bound_name_sources.build(),
                 expressions: self.expression_sources.build(),
@@ -238,38 +241,41 @@ impl<'src> FunctionAbstractor<'src> {
             && let Some(name) = self.unwrap_name_tree(name_tree)
         {
             let id = self.binding_names.push(cor::BindingName { name });
-            self.binding_name_sources.push(id, name_tree);
             self.parameters.push(id);
+            let span = self.module.tree_span(name_tree).unwrap();
+            self.binding_name_sources.push(id, span);
         }
     }
 
-    fn abstract_expression(&mut self, expression: TreeId) -> Option<cor::ExpressionId> {
-        let kind = self.module.trees.get(expression).kind;
+    fn abstract_expression(&mut self, expression_tree: TreeId) -> Option<cor::ExpressionId> {
+        let tree = self.module.trees.get(expression_tree);
 
-        let expr = match kind {
-            TreeKind::IntegerLiteral => self.abstract_integer_literal(expression)?,
-            TreeKind::Name => self.abstract_name_expression(expression)?,
-            TreeKind::LocalBinding => self.abstract_local_binding(expression)?,
-            TreeKind::Assignment => self.abstract_assignment(expression)?,
-            TreeKind::BuiltinCall => self.abstract_builtin_call(expression)?,
-            TreeKind::FunctionCall => self.abstract_function_call(expression)?,
-            TreeKind::Conditional => self.abstract_conditional(expression)?,
-            TreeKind::Block => self.abstract_block(expression)?,
-            TreeKind::Loop => self.abstract_loop(expression)?,
+        let expression = match tree.kind {
+            TreeKind::IntegerLiteral => self.abstract_integer_literal(expression_tree)?,
+            TreeKind::Name => self.abstract_name_expression(expression_tree)?,
+            TreeKind::LocalBinding => self.abstract_local_binding(expression_tree)?,
+            TreeKind::Assignment => self.abstract_assignment(expression_tree)?,
+            TreeKind::BuiltinCall => self.abstract_builtin_call(expression_tree)?,
+            TreeKind::FunctionCall => self.abstract_function_call(expression_tree)?,
+            TreeKind::Conditional => self.abstract_conditional(expression_tree)?,
+            TreeKind::Block => self.abstract_block(expression_tree)?,
+            TreeKind::Loop => self.abstract_loop(expression_tree)?,
             TreeKind::Break => cor::Expression::Break,
             TreeKind::Continue => cor::Expression::Continue,
             _ => {
                 self.errors.push(SyntaxError::UnexpectedChild {
                     expected: ExpectedChild::Expression,
-                    found: found_child(self.module, expression),
-                    span: self.module.span_of(expression),
+                    found: found_child(self.module, expression_tree),
+                    span: self.module.tree_span(expression_tree),
                 });
                 return None;
             }
         };
 
-        let id = self.expressions.push(expr);
-        self.expression_sources.push(id, expression);
+        let id = self.expressions.push(expression);
+        let span = self.module.tree_span(expression_tree).unwrap();
+        self.expression_sources.push(id, span);
+
         Some(id)
     }
 
@@ -302,13 +308,16 @@ impl<'src> FunctionAbstractor<'src> {
 
     fn abstract_name_expression(&mut self, expression: TreeId) -> Option<cor::Expression> {
         let name = self.unwrap_name_tree(expression)?;
+
         let id = self.bound_names.push(cor::BoundName { name });
-        self.bound_name_sources.push(id, expression);
+        let span = self.module.tree_span(expression).unwrap();
+        self.bound_name_sources.push(id, span);
+
         Some(cor::Expression::Name(id))
     }
 
-    fn abstract_local_binding(&mut self, expression: TreeId) -> Option<cor::Expression> {
-        let tree = self.module.trees.get(expression);
+    fn abstract_local_binding(&mut self, expression_tree: TreeId) -> Option<cor::Expression> {
+        let tree = self.module.trees.get(expression_tree);
         let mut cursor = ChildrenCursor::new(&tree.children, self.module);
 
         if let Err(e) = cursor.expect_token(TokenKind::Let) {
@@ -340,7 +349,8 @@ impl<'src> FunctionAbstractor<'src> {
         let initializer = initializer?;
 
         let id = self.binding_names.push(cor::BindingName { name });
-        self.binding_name_sources.push(id, name_tree);
+        let span = self.module.tree_span(name_tree).unwrap();
+        self.binding_name_sources.push(id, span);
 
         Some(cor::Expression::LocalBinding {
             name: id,
@@ -431,7 +441,8 @@ impl<'src> FunctionAbstractor<'src> {
         let name = match cursor.expect_tree(TreeKind::Name) {
             Ok(name_tree) => self.unwrap_name_tree(name_tree).map(|name| {
                 let id = self.bound_names.push(cor::BoundName { name });
-                self.bound_name_sources.push(id, name_tree);
+                let span = self.module.tree_span(name_tree).unwrap();
+                self.bound_name_sources.push(id, span);
                 id
             }),
             Err(e) => {
@@ -572,7 +583,7 @@ impl<'src> FunctionAbstractor<'src> {
                 self.errors.push(SyntaxError::UnexpectedChild {
                     expected: ExpectedChild::Expression,
                     found: FoundChild::Nothing,
-                    span: self.module.span_of(expression),
+                    span: self.module.tree_span(expression),
                 });
                 return None;
             }
@@ -653,7 +664,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
                 Err(SyntaxError::UnexpectedChild {
                     expected,
                     found: found_child(self.module, tree_id),
-                    span: self.module.span_of(tree_id),
+                    span: self.module.tree_span(tree_id),
                 })
             }
             Some(Child::Token(token_id)) => {
@@ -683,7 +694,7 @@ impl<'src, 'c> ChildrenCursor<'src, 'c> {
                 Err(SyntaxError::UnexpectedChild {
                     expected,
                     found: found_child(self.module, tree_id),
-                    span: self.module.span_of(tree_id),
+                    span: self.module.tree_span(tree_id),
                 })
             }
             Some(Child::Token(token_id)) => {

@@ -20,14 +20,14 @@ pub fn resolve_names(program: &Program) -> (NameMap, Vec<SemanticError>) {
 
 type Scope = Vec<(String, ResolvedName)>;
 
-struct NameResolver<'src, 'cor> {
-    program: &'cor Program<'src>,
+struct NameResolver<'cor> {
+    program: &'cor Program,
     function_name_maps: TotalMapFillBuilder<FunctionId, FunctionNameMap>,
     errors: Vec<SemanticError>,
 }
 
-impl<'src, 'cor> NameResolver<'src, 'cor> {
-    pub fn new(program: &'cor Program<'src>) -> Self {
+impl<'cor> NameResolver<'cor> {
+    pub fn new(program: &'cor Program) -> Self {
         Self {
             program,
             function_name_maps: TotalMapFillBuilder::new(&program.functions),
@@ -80,7 +80,7 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
             {
                 self.errors.push(SemanticError::DuplicateFunction {
                     name: function.name.clone(),
-                    span: self.program.function_span(function_id),
+                    span: self.program.source_map.functions.get(function_id).function,
                 });
             } else {
                 function_names.push((function.name.clone(), function_id));
@@ -94,8 +94,8 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
     }
 }
 
-struct FunctionNameResolver<'src, 'cor> {
-    program: &'cor Program<'src>,
+struct FunctionNameResolver<'cor> {
+    program: &'cor Program,
     function_id: FunctionId,
     function: &'cor Function,
     scopes: Vec<Scope>,
@@ -103,9 +103,9 @@ struct FunctionNameResolver<'src, 'cor> {
     errors: Vec<SemanticError>,
 }
 
-impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
+impl<'cor> FunctionNameResolver<'cor> {
     pub fn new(
-        program: &'cor Program<'src>,
+        program: &'cor Program,
         function_id: FunctionId,
         function: &'cor Function,
         global_scope: Scope,
@@ -243,13 +243,23 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
         self.scopes.pop().expect("block scope");
     }
 
-    fn binding_name_span(&self, binding_name_id: BindingNameId) -> Option<Span> {
-        self.program
-            .binding_name_span(self.function_id, binding_name_id)
+    fn binding_name_span(&self, binding_name_id: BindingNameId) -> Span {
+        *self
+            .program
+            .source_map
+            .functions
+            .get(self.function_id)
+            .binding_names
+            .get(binding_name_id)
     }
 
-    fn bound_name_span(&self, bound_name_id: BoundNameId) -> Option<Span> {
-        self.program
-            .bound_name_span(self.function_id, bound_name_id)
+    fn bound_name_span(&self, bound_name_id: BoundNameId) -> Span {
+        *self
+            .program
+            .source_map
+            .functions
+            .get(self.function_id)
+            .bound_names
+            .get(bound_name_id)
     }
 }
