@@ -2,7 +2,7 @@ use crate::cor::sema::error::SemanticError;
 use crate::cor::{
     BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
 };
-use crate::util::arena::{TotalMap, TotalMapBuilder};
+use crate::util::arena::{TotalMap, TotalMapFillBuilder};
 use crate::util::span::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ type Scope = Vec<(String, ResolvedName)>;
 
 struct NameResolver<'src, 'cor> {
     program: &'cor Program<'src>,
-    function_name_maps: TotalMapBuilder<FunctionId, FunctionNameMap>,
+    function_name_maps: TotalMapFillBuilder<FunctionId, FunctionNameMap>,
     errors: Vec<SemanticError>,
 }
 
@@ -30,7 +30,7 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
     pub fn new(program: &'cor Program<'src>) -> Self {
         Self {
             program,
-            function_name_maps: TotalMapBuilder::new(),
+            function_name_maps: TotalMapFillBuilder::new(&program.functions),
             errors: Vec::new(),
         }
     }
@@ -39,13 +39,15 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
         self.resolve_program();
 
         let Self {
-            program,
+            program: _,
             function_name_maps,
             errors,
         } = self;
 
-        debug_assert_eq!(function_name_maps.len(), program.functions.len());
-        let name_map = function_name_maps.build();
+        let name_map = function_name_maps
+            .build()
+            .expect("every function was resolved");
+
         (name_map, errors)
     }
 
@@ -61,7 +63,7 @@ impl<'src, 'cor> NameResolver<'src, 'cor> {
             )
             .run();
 
-            self.function_name_maps.push(function_name_map);
+            self.function_name_maps.fill(function_id, function_name_map);
             self.errors.append(&mut errs);
         }
     }
@@ -97,7 +99,7 @@ struct FunctionNameResolver<'src, 'cor> {
     function_id: FunctionId,
     function: &'cor Function,
     scopes: Vec<Scope>,
-    name_bindings: TotalMapBuilder<BoundNameId, Option<ResolvedName>>,
+    name_bindings: TotalMapFillBuilder<BoundNameId, Option<ResolvedName>>,
     errors: Vec<SemanticError>,
 }
 
@@ -113,15 +115,19 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
             function_id,
             function,
             scopes: vec![global_scope],
-            name_bindings: TotalMapBuilder::new(),
+            name_bindings: TotalMapFillBuilder::new(&function.bound_names),
             errors: Vec::new(),
         }
     }
 
     pub fn run(mut self) -> (FunctionNameMap, Vec<SemanticError>) {
         self.resolve_function();
-        debug_assert_eq!(self.name_bindings.len(), self.function.bound_names.len());
-        let function_name_map = self.name_bindings.build();
+
+        let function_name_map = self
+            .name_bindings
+            .build()
+            .expect("every bound name was resolved");
+
         (function_name_map, self.errors)
     }
 
@@ -216,10 +222,10 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
             .find_map(|scope| scope.iter().rfind(|(name, _)| bound_name == name))
         {
             Some((_, resolved_name)) => {
-                self.name_bindings.push(Some(*resolved_name));
+                self.name_bindings.fill(bound_name_id, Some(*resolved_name));
             }
             None => {
-                self.name_bindings.push(None);
+                self.name_bindings.fill(bound_name_id, None);
                 self.errors.push(SemanticError::NameNotBound {
                     name: bound_name.clone(),
                     span: self.bound_name_span(bound_name_id),

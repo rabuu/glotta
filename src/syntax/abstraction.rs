@@ -2,7 +2,7 @@ use crate::cor;
 use crate::syntax::cst::{self, Child, TreeId, TreeKind};
 use crate::syntax::error::{ExpectedChild, FoundChild, SyntaxError};
 use crate::syntax::token::{TokenId, TokenKind};
-use crate::util::arena::TotalMapBuilder;
+use crate::util::arena::TotalMapPushBuilder;
 
 pub fn abstract_module<'src>(module: cst::Module<'src>) -> (cor::Program<'src>, Vec<SyntaxError>) {
     ModuleAbstractor::new(module).run()
@@ -11,7 +11,7 @@ pub fn abstract_module<'src>(module: cst::Module<'src>) -> (cor::Program<'src>, 
 struct ModuleAbstractor<'src> {
     module: cst::Module<'src>,
     functions: cor::FunctionArena,
-    function_sources: TotalMapBuilder<cor::FunctionId, cor::FunctionSourceMap>,
+    function_sources: TotalMapPushBuilder<cor::FunctionId, cor::FunctionSourceMap>,
     errors: Vec<SyntaxError>,
 }
 
@@ -20,7 +20,7 @@ impl<'src> ModuleAbstractor<'src> {
         Self {
             module,
             functions: cor::FunctionArena::new(),
-            function_sources: TotalMapBuilder::new(),
+            function_sources: TotalMapPushBuilder::new(),
             errors: Vec::new(),
         }
     }
@@ -72,8 +72,8 @@ impl<'src> ModuleAbstractor<'src> {
                     }
                     match FunctionAbstractor::new(&self.module, function).run() {
                         Ok((function, function_source_map)) => {
-                            self.functions.push(function);
-                            self.function_sources.push(function_source_map);
+                            let id = self.functions.push(function);
+                            self.function_sources.push(id, function_source_map);
                         }
                         Err(mut errs) => self.errors.append(&mut errs),
                     }
@@ -92,9 +92,9 @@ struct FunctionAbstractor<'src> {
     binding_names: cor::BindingNameArena,
     bound_names: cor::BoundNameArena,
     expressions: cor::ExpressionArena,
-    binding_name_sources: TotalMapBuilder<cor::BindingNameId, TreeId>,
-    bound_name_sources: TotalMapBuilder<cor::BoundNameId, TreeId>,
-    expression_sources: TotalMapBuilder<cor::ExpressionId, TreeId>,
+    binding_name_sources: TotalMapPushBuilder<cor::BindingNameId, TreeId>,
+    bound_name_sources: TotalMapPushBuilder<cor::BoundNameId, TreeId>,
+    expression_sources: TotalMapPushBuilder<cor::ExpressionId, TreeId>,
     parameters: Vec<cor::BindingNameId>,
     body: Option<cor::ExpressionId>,
     errors: Vec<SyntaxError>,
@@ -110,9 +110,9 @@ impl<'src> FunctionAbstractor<'src> {
             binding_names: cor::BindingNameArena::new(),
             bound_names: cor::BoundNameArena::new(),
             expressions: cor::ExpressionArena::new(),
-            binding_name_sources: TotalMapBuilder::new(),
-            bound_name_sources: TotalMapBuilder::new(),
-            expression_sources: TotalMapBuilder::new(),
+            binding_name_sources: TotalMapPushBuilder::new(),
+            bound_name_sources: TotalMapPushBuilder::new(),
+            expression_sources: TotalMapPushBuilder::new(),
             parameters: Vec::new(),
             body: None,
             errors: Vec::new(),
@@ -238,7 +238,7 @@ impl<'src> FunctionAbstractor<'src> {
             && let Some(name) = self.unwrap_name_tree(name_tree)
         {
             let id = self.binding_names.push(cor::BindingName { name });
-            self.binding_name_sources.push(name_tree);
+            self.binding_name_sources.push(id, name_tree);
             self.parameters.push(id);
         }
     }
@@ -269,7 +269,7 @@ impl<'src> FunctionAbstractor<'src> {
         };
 
         let id = self.expressions.push(expr);
-        self.expression_sources.push(expression);
+        self.expression_sources.push(id, expression);
         Some(id)
     }
 
@@ -303,7 +303,7 @@ impl<'src> FunctionAbstractor<'src> {
     fn abstract_name_expression(&mut self, expression: TreeId) -> Option<cor::Expression> {
         let name = self.unwrap_name_tree(expression)?;
         let id = self.bound_names.push(cor::BoundName { name });
-        self.bound_name_sources.push(expression);
+        self.bound_name_sources.push(id, expression);
         Some(cor::Expression::Name(id))
     }
 
@@ -340,7 +340,7 @@ impl<'src> FunctionAbstractor<'src> {
         let initializer = initializer?;
 
         let id = self.binding_names.push(cor::BindingName { name });
-        self.binding_name_sources.push(name_tree);
+        self.binding_name_sources.push(id, name_tree);
 
         Some(cor::Expression::LocalBinding {
             name: id,
@@ -431,7 +431,7 @@ impl<'src> FunctionAbstractor<'src> {
         let name = match cursor.expect_tree(TreeKind::Name) {
             Ok(name_tree) => self.unwrap_name_tree(name_tree).map(|name| {
                 let id = self.bound_names.push(cor::BoundName { name });
-                self.bound_name_sources.push(name_tree);
+                self.bound_name_sources.push(id, name_tree);
                 id
             }),
             Err(e) => {

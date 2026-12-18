@@ -41,6 +41,13 @@ impl<T, I: ArenaId> IndexedVec<T, I> {
         }
     }
 
+    pub fn from_vec(elements: Vec<T>) -> Self {
+        Self {
+            elements,
+            _id: PhantomData,
+        }
+    }
+
     pub fn push(&mut self, value: T) -> I {
         let id = self.next_id();
         self.elements.push(value);
@@ -50,6 +57,11 @@ impl<T, I: ArenaId> IndexedVec<T, I> {
     pub fn get(&self, id: I) -> &T {
         let index = id.index();
         &self.elements[index]
+    }
+
+    pub fn get_mut(&mut self, id: I) -> &mut T {
+        let index = id.index();
+        &mut self.elements[index]
     }
 
     pub fn next_id(&self) -> I {
@@ -76,6 +88,13 @@ impl<T, I: ArenaId> IndexedVec<T, I> {
     pub fn iter_with_ids(&self) -> impl ExactSizeIterator<Item = (I, &T)> {
         self.elements
             .iter()
+            .enumerate()
+            .map(|(index, value)| (I::from_index(index), value))
+    }
+
+    pub fn into_iter_with_ids(self) -> impl ExactSizeIterator<Item = (I, T)> {
+        self.elements
+            .into_iter()
             .enumerate()
             .map(|(index, value)| (I::from_index(index), value))
     }
@@ -131,16 +150,21 @@ impl<I: ArenaId, T> TotalMap<I, T> {
     }
 }
 
+/// Builds a [TotalMap] *in parallel* to building up an [Arena].
 #[derive(Debug, Clone)]
-pub struct TotalMapBuilder<I, T>(IndexedVec<T, I>);
+pub struct TotalMapPushBuilder<I, T>(IndexedVec<T, I>);
 
-impl<I: ArenaId, T> TotalMapBuilder<I, T> {
+impl<I: ArenaId, T> TotalMapPushBuilder<I, T> {
     pub fn new() -> Self {
         Self(IndexedVec::new())
     }
 
-    pub fn push(&mut self, value: T) -> I {
-        self.0.push(value)
+    /// Push the next map value.
+    ///
+    /// Panics if the given ID does not match the actual next ID.
+    pub fn push(&mut self, id: I, value: T) {
+        assert_eq!(id, self.0.next_id());
+        self.0.push(value);
     }
 
     pub fn len(&self) -> usize {
@@ -149,6 +173,36 @@ impl<I: ArenaId, T> TotalMapBuilder<I, T> {
 
     pub fn build(self) -> TotalMap<I, T> {
         TotalMap(self.0)
+    }
+}
+
+/// Builds a [TotalMap] on top of a already *finished* [Arena].
+#[derive(Debug, Clone)]
+pub struct TotalMapFillBuilder<I, T>(IndexedVec<Option<T>, I>);
+
+impl<I: ArenaId, T> TotalMapFillBuilder<I, T> {
+    pub fn new<U>(arena: &Arena<U, I>) -> Self {
+        let mut elements = Vec::with_capacity(arena.len());
+        for _ in 0..arena.len() {
+            elements.push(None);
+        }
+        Self(IndexedVec::from_vec(elements))
+    }
+
+    pub fn fill(&mut self, id: I, value: T) {
+        *self.0.get_mut(id) = Some(value);
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.iter().filter(|e| e.is_some()).count()
+    }
+
+    pub fn build(self) -> Option<TotalMap<I, T>> {
+        let mut elements = Vec::new();
+        for (_, value) in self.0.into_iter_with_ids() {
+            elements.push(value?);
+        }
+        Some(TotalMap(IndexedVec::from_vec(elements)))
     }
 }
 

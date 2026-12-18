@@ -1,6 +1,6 @@
 use crate::cor::sema::error::SemanticError;
 use crate::cor::{Expression, ExpressionId, Function, FunctionId, Program};
-use crate::util::arena::{PartialMap, PartialMapBuilder, TotalMap, TotalMapBuilder};
+use crate::util::arena::{PartialMap, PartialMapBuilder, TotalMap, TotalMapFillBuilder};
 use crate::util::span::Span;
 
 pub type LoopLabelMap = TotalMap<FunctionId, FunctionLoopLabelMap>;
@@ -12,7 +12,7 @@ pub fn label_loops(program: &Program) -> (LoopLabelMap, Vec<SemanticError>) {
 
 struct LoopLabeler<'src, 'cor> {
     program: &'cor Program<'src>,
-    function_loop_label_maps: TotalMapBuilder<FunctionId, FunctionLoopLabelMap>,
+    function_loop_label_maps: TotalMapFillBuilder<FunctionId, FunctionLoopLabelMap>,
     errors: Vec<SemanticError>,
 }
 
@@ -20,7 +20,7 @@ impl<'src, 'cor> LoopLabeler<'src, 'cor> {
     pub fn new(program: &'cor Program<'src>) -> Self {
         Self {
             program,
-            function_loop_label_maps: TotalMapBuilder::new(),
+            function_loop_label_maps: TotalMapFillBuilder::new(&program.functions),
             errors: Vec::new(),
         }
     }
@@ -29,13 +29,15 @@ impl<'src, 'cor> LoopLabeler<'src, 'cor> {
         self.label_program();
 
         let Self {
-            program,
+            program: _,
             function_loop_label_maps,
             errors,
         } = self;
 
-        debug_assert_eq!(function_loop_label_maps.len(), program.functions.len());
-        let loop_label_map = function_loop_label_maps.build();
+        let loop_label_map = function_loop_label_maps
+            .build()
+            .expect("every function was labeled");
+
         (loop_label_map, errors)
     }
 
@@ -44,7 +46,8 @@ impl<'src, 'cor> LoopLabeler<'src, 'cor> {
             let (function_loop_label_map, mut errs) =
                 FunctionLoopLabeler::new(self.program, function_id, function).run();
 
-            self.function_loop_label_maps.push(function_loop_label_map);
+            self.function_loop_label_maps
+                .fill(function_id, function_loop_label_map);
             self.errors.append(&mut errs);
         }
     }
