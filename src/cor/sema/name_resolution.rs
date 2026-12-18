@@ -231,6 +231,8 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
     fn resolve_local_binding(&mut self, binding_name_id: BindingNameId, initializer: ExpressionId) {
         let binding_name = &self.function.binding_names.get(binding_name_id).name;
 
+        self.resolve_expression(initializer);
+
         self.scopes
             .last_mut()
             .expect("there must be at least one scope")
@@ -238,8 +240,6 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
                 binding_name.clone(),
                 ResolvedName::LocalBinding(binding_name_id),
             ));
-
-        self.resolve_expression(initializer);
     }
 
     fn resolve_block(&mut self, statements: &[ExpressionId], final_expression: ExpressionId) {
