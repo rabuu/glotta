@@ -131,6 +131,53 @@ pub enum Expression {
     Continue,
 }
 
+impl Expression {
+    pub fn subexpressions(&self) -> impl Iterator<Item = ExpressionId> {
+        let mut children = Vec::new();
+        match self {
+            Expression::IntegerLiteral(_) => (),
+            Expression::Name(_) => (),
+            Expression::LocalBinding {
+                name: _,
+                initializer,
+            } => children.push(*initializer),
+            Expression::Assignment { lhs, rhs } => {
+                children.push(*lhs);
+                children.push(*rhs);
+            }
+            Expression::BuiltinCall {
+                operator: _,
+                arguments,
+            } => {
+                children.extend(arguments);
+            }
+            Expression::FunctionCall { name: _, arguments } => {
+                children.extend(arguments);
+            }
+            Expression::Conditional {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                children.push(*condition);
+                children.push(*then_branch);
+                children.push(*else_branch);
+            }
+            Expression::Block {
+                statements,
+                final_expression,
+            } => {
+                children.extend(statements);
+                children.push(*final_expression);
+            }
+            Expression::Loop { body } => children.push(*body),
+            Expression::Break => (),
+            Expression::Continue => (),
+        }
+        children.into_iter()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinOperator {
     // bitwise

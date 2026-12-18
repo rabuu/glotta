@@ -87,46 +87,21 @@ impl<'src, 'cor> FunctionLoopLabeler<'src, 'cor> {
     fn label_expression(&mut self, expression_id: ExpressionId) {
         let expression = self.function.expressions.get(expression_id);
         match expression {
-            Expression::IntegerLiteral(_) => (),
-            Expression::Name(_) => (),
-            Expression::LocalBinding {
-                name: _,
-                initializer,
-            } => self.label_expression(*initializer),
-            Expression::Assignment { lhs, rhs } => {
-                self.label_expression(*lhs);
-                self.label_expression(*rhs);
-            }
-            Expression::BuiltinCall {
-                operator: _,
-                arguments,
-            } => self.label_expressions(arguments),
-            Expression::FunctionCall { name: _, arguments } => self.label_expressions(arguments),
-            Expression::Conditional {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                self.label_expression(*condition);
-                self.label_expression(*then_branch);
-                self.label_expression(*else_branch);
-            }
-            Expression::Block {
-                statements,
-                final_expression,
-            } => {
-                self.label_expressions(statements);
-                self.label_expression(*final_expression);
-            }
             Expression::Loop { body } => self.label_loop(expression_id, *body),
             Expression::Break => self.label_break(expression_id),
             Expression::Continue => self.label_continue(expression_id),
-        }
-    }
 
-    fn label_expressions(&mut self, expressions: &[ExpressionId]) {
-        for expression in expressions {
-            self.label_expression(*expression);
+            // congruence cases
+            Expression::IntegerLiteral(_)
+            | Expression::Name(_)
+            | Expression::LocalBinding { .. }
+            | Expression::Assignment { .. }
+            | Expression::BuiltinCall { .. }
+            | Expression::FunctionCall { .. }
+            | Expression::Conditional { .. }
+            | Expression::Block { .. } => expression
+                .subexpressions()
+                .for_each(|e| self.label_expression(e)),
         }
     }
 

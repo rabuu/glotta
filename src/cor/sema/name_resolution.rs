@@ -170,45 +170,28 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
     fn resolve_expression(&mut self, expression: ExpressionId) {
         let expression = self.function.expressions.get(expression);
         match expression {
-            Expression::IntegerLiteral(_) => (),
             Expression::Name(bound_name_id) => self.resolve_bound_name(*bound_name_id),
             Expression::LocalBinding { name, initializer } => {
                 self.resolve_local_binding(*name, *initializer)
             }
-            Expression::Assignment { lhs, rhs } => {
-                self.resolve_expression(*lhs);
-                self.resolve_expression(*rhs);
-            }
-            Expression::BuiltinCall {
-                operator: _,
-                arguments,
-            } => self.resolve_expressions(arguments),
             Expression::FunctionCall { name, arguments } => {
-                self.resolve_bound_name(*name);
-                self.resolve_expressions(arguments)
-            }
-            Expression::Conditional {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                self.resolve_expression(*condition);
-                self.resolve_expression(*then_branch);
-                self.resolve_expression(*else_branch);
+                self.resolve_function_call(*name, arguments);
             }
             Expression::Block {
                 statements,
                 final_expression,
             } => self.resolve_block(statements, *final_expression),
-            Expression::Loop { body } => self.resolve_expression(*body),
-            Expression::Break => (),
-            Expression::Continue => (),
-        }
-    }
 
-    fn resolve_expressions(&mut self, expressions: &[ExpressionId]) {
-        for expression in expressions {
-            self.resolve_expression(*expression);
+            // congruence cases
+            Expression::IntegerLiteral(_)
+            | Expression::Assignment { .. }
+            | Expression::BuiltinCall { .. }
+            | Expression::Conditional { .. }
+            | Expression::Loop { .. }
+            | Expression::Break
+            | Expression::Continue => expression
+                .subexpressions()
+                .for_each(|e| self.resolve_expression(e)),
         }
     }
 
@@ -248,9 +231,14 @@ impl<'src, 'cor> FunctionNameResolver<'src, 'cor> {
             ));
     }
 
+    fn resolve_function_call(&mut self, bound_name_id: BoundNameId, arguments: &[ExpressionId]) {
+        self.resolve_bound_name(bound_name_id);
+        arguments.iter().for_each(|a| self.resolve_expression(*a));
+    }
+
     fn resolve_block(&mut self, statements: &[ExpressionId], final_expression: ExpressionId) {
         self.scopes.push(Vec::new());
-        self.resolve_expressions(statements);
+        statements.iter().for_each(|s| self.resolve_expression(*s));
         self.resolve_expression(final_expression);
         self.scopes.pop().expect("block scope");
     }
