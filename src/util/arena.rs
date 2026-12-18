@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -148,5 +149,35 @@ impl<I: ArenaId, T> TotalMapBuilder<I, T> {
 
     pub fn build(self) -> TotalMap<I, T> {
         TotalMap(self.0)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PartialMap<I, T>(BTreeMap<I, T>);
+
+impl<I: ArenaId, T> PartialMap<I, T> {
+    pub fn get(&self, id: I) -> Option<&T> {
+        self.0.get(&id)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PartialMapBuilder<I, T>(BTreeMap<I, T>);
+
+impl<I: ArenaId, T> PartialMapBuilder<I, T> {
+    pub fn new() -> Self {
+        Self(BTreeMap::new())
+    }
+
+    pub fn insert(&mut self, id: I, value: T) -> Option<T> {
+        self.0.insert(id, value)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn build(self) -> PartialMap<I, T> {
+        PartialMap(self.0)
     }
 }
