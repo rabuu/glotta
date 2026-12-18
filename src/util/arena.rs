@@ -91,13 +91,6 @@ impl<T, I: ArenaId> IndexedVec<T, I> {
             .enumerate()
             .map(|(index, value)| (I::from_index(index), value))
     }
-
-    pub fn into_iter_with_ids(self) -> impl ExactSizeIterator<Item = (I, T)> {
-        self.elements
-            .into_iter()
-            .enumerate()
-            .map(|(index, value)| (I::from_index(index), value))
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -161,14 +154,10 @@ impl<I: ArenaId, T> TotalMapPushBuilder<I, T> {
 
     /// Push the next map value.
     ///
-    /// Panics if the given ID does not match the actual next ID.
+    /// Panics (in debug) if the given ID does not match the actual next ID.
     pub fn push(&mut self, id: I, value: T) {
-        assert_eq!(id, self.0.next_id());
+        debug_assert_eq!(id, self.0.next_id());
         self.0.push(value);
-    }
-
-    pub fn len(&self) -> usize {
-        self.0.len()
     }
 
     pub fn build(self) -> TotalMap<I, T> {
@@ -182,27 +171,21 @@ pub struct TotalMapFillBuilder<I, T>(IndexedVec<Option<T>, I>);
 
 impl<I: ArenaId, T> TotalMapFillBuilder<I, T> {
     pub fn new<U>(arena: &Arena<U, I>) -> Self {
-        let mut elements = Vec::with_capacity(arena.len());
-        for _ in 0..arena.len() {
-            elements.push(None);
-        }
+        let elements = (0..arena.len()).map(|_| None).collect();
         Self(IndexedVec::from_vec(elements))
     }
 
+    /// Fill the slot of `id`.
+    ///
+    /// Panics (in debug) if the slot was already filled.
     pub fn fill(&mut self, id: I, value: T) {
-        *self.0.get_mut(id) = Some(value);
-    }
-
-    pub fn len(&self) -> usize {
-        self.0.iter().filter(|e| e.is_some()).count()
+        let previous = self.0.get_mut(id).replace(value);
+        debug_assert!(previous.is_none(), "slot {id:?} filled twice");
     }
 
     pub fn build(self) -> Option<TotalMap<I, T>> {
-        let mut elements = Vec::new();
-        for (_, value) in self.0.into_iter_with_ids() {
-            elements.push(value?);
-        }
-        Some(TotalMap(IndexedVec::from_vec(elements)))
+        let elements: Option<Vec<T>> = self.0.elements.into_iter().collect();
+        elements.map(|elements| TotalMap(IndexedVec::from_vec(elements)))
     }
 }
 

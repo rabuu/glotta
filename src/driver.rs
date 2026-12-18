@@ -8,7 +8,6 @@ use tracing::info;
 
 use crate::cor;
 use crate::cor::sema::error::SemanticError;
-use crate::cor::sema::name_resolution::NameMap;
 use crate::cor::sema::{Analysis, analyze};
 use crate::syntax::abstraction::abstract_module;
 // use crate::codegen::codegen;

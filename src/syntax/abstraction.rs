@@ -9,15 +9,15 @@ pub fn abstract_module<'src>(module: &cst::Module<'src>) -> (cor::Program, Vec<S
     ModuleAbstractor::new(module).run()
 }
 
-struct ModuleAbstractor<'src> {
-    module: &'src cst::Module<'src>,
+struct ModuleAbstractor<'a, 'src> {
+    module: &'a cst::Module<'src>,
     functions: cor::FunctionArena,
     function_sources: TotalMapPushBuilder<cor::FunctionId, cor::FunctionSourceMap>,
     errors: Vec<SyntaxError>,
 }
 
-impl<'src> ModuleAbstractor<'src> {
-    pub fn new(module: &'src cst::Module<'src>) -> Self {
+impl<'a, 'src> ModuleAbstractor<'a, 'src> {
+    pub fn new(module: &'a cst::Module<'src>) -> Self {
         Self {
             module,
             functions: cor::FunctionArena::new(),
@@ -35,8 +35,6 @@ impl<'src> ModuleAbstractor<'src> {
             function_sources,
             errors,
         } = self;
-
-        debug_assert_eq!(function_sources.len(), functions.len());
 
         let source_map = cor::SourceMap {
             functions: function_sources.build(),
@@ -70,7 +68,7 @@ impl<'src> ModuleAbstractor<'src> {
                     if let Err(e) = cursor.expect_token(TokenKind::Semicolon) {
                         self.errors.push(e);
                     }
-                    match FunctionAbstractor::new(&self.module, function).run() {
+                    match FunctionAbstractor::new(self.module, function).run() {
                         Ok((function, function_source_map)) => {
                             let id = self.functions.push(function);
                             self.function_sources.push(id, function_source_map);
@@ -84,8 +82,8 @@ impl<'src> ModuleAbstractor<'src> {
     }
 }
 
-struct FunctionAbstractor<'src> {
-    module: &'src cst::Module<'src>,
+struct FunctionAbstractor<'a, 'src> {
+    module: &'a cst::Module<'src>,
     function_tree: TreeId,
     name: Option<String>,
     name_tree: Option<TreeId>,
@@ -100,8 +98,8 @@ struct FunctionAbstractor<'src> {
     errors: Vec<SyntaxError>,
 }
 
-impl<'src> FunctionAbstractor<'src> {
-    pub fn new(module: &'src cst::Module<'src>, function_tree: TreeId) -> Self {
+impl<'a, 'src> FunctionAbstractor<'a, 'src> {
+    pub fn new(module: &'a cst::Module<'src>, function_tree: TreeId) -> Self {
         Self {
             module,
             function_tree,
@@ -126,6 +124,9 @@ impl<'src> FunctionAbstractor<'src> {
             return Err(self.errors);
         }
 
+        let function_span = self.expect_span(self.function_tree);
+        let name_span = self.expect_span(self.name_tree.expect("no errors means name was found"));
+
         Ok((
             cor::Function {
                 name: self.name.expect("no errors means name was found"),
@@ -136,16 +137,19 @@ impl<'src> FunctionAbstractor<'src> {
                 body: self.body.expect("no errors means body was lowered"),
             },
             cor::FunctionSourceMap {
-                function: self.module.tree_span(self.function_tree).unwrap(),
-                name: self
-                    .module
-                    .tree_span(self.name_tree.expect("no errors means name was found"))
-                    .unwrap(),
+                function: function_span,
+                name: name_span,
                 binding_names: self.binding_name_sources.build(),
                 bound_names: self.bound_name_sources.build(),
                 expressions: self.expression_sources.build(),
             },
         ))
+    }
+
+    fn expect_span(&self, tree: TreeId) -> Span {
+        self.module
+            .tree_span(tree)
+            .expect("successfully abstracted tree is non-empty")
     }
 
     fn abstract_function(&mut self) {
@@ -242,7 +246,7 @@ impl<'src> FunctionAbstractor<'src> {
         {
             let id = self.binding_names.push(cor::BindingName { name });
             self.parameters.push(id);
-            let span = self.module.tree_span(name_tree).unwrap();
+            let span = self.expect_span(name_tree);
             self.binding_name_sources.push(id, span);
         }
     }
@@ -273,7 +277,7 @@ impl<'src> FunctionAbstractor<'src> {
         };
 
         let id = self.expressions.push(expression);
-        let span = self.module.tree_span(expression_tree).unwrap();
+        let span = self.expect_span(expression_tree);
         self.expression_sources.push(id, span);
 
         Some(id)
@@ -310,7 +314,7 @@ impl<'src> FunctionAbstractor<'src> {
         let name = self.unwrap_name_tree(expression)?;
 
         let id = self.bound_names.push(cor::BoundName { name });
-        let span = self.module.tree_span(expression).unwrap();
+        let span = self.expect_span(expression);
         self.bound_name_sources.push(id, span);
 
         Some(cor::Expression::Name(id))
@@ -349,7 +353,7 @@ impl<'src> FunctionAbstractor<'src> {
         let initializer = initializer?;
 
         let id = self.binding_names.push(cor::BindingName { name });
-        let span = self.module.tree_span(name_tree).unwrap();
+        let span = self.expect_span(name_tree);
         self.binding_name_sources.push(id, span);
 
         Some(cor::Expression::LocalBinding {
@@ -441,7 +445,7 @@ impl<'src> FunctionAbstractor<'src> {
         let name = match cursor.expect_tree(TreeKind::Name) {
             Ok(name_tree) => self.unwrap_name_tree(name_tree).map(|name| {
                 let id = self.bound_names.push(cor::BoundName { name });
-                let span = self.module.tree_span(name_tree).unwrap();
+                let span = self.expect_span(name_tree);
                 self.bound_name_sources.push(id, span);
                 id
             }),
