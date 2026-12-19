@@ -5,7 +5,10 @@ mod source_map;
 pub use print::PrettyPrinter;
 pub use source_map::{BodySourceMap, FunctionSourceMap, SourceMap};
 
-use crate::util::arena::{Arena, define_arena_id};
+use crate::util::{
+    arena::{Arena, define_arena_id},
+    span::Span,
+};
 
 define_arena_id! { pub struct FunctionId; }
 pub type FunctionArena = Arena<Function, FunctionId>;
@@ -27,6 +30,19 @@ pub struct Program {
     pub source_map: SourceMap,
     pub bodies: BodyArena,
     pub functions: FunctionArena,
+}
+
+impl Program {
+    pub fn body(&self, id: BodyId) -> BodyRef<'_> {
+        let body = self.bodies.get(id);
+        let source_map = self.source_map.bodies.get(id);
+
+        BodyRef {
+            id,
+            body,
+            source_map,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +70,39 @@ pub struct Body {
 
     /// The body's root expression, as index into the expression arena.
     pub root: ExpressionId,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct BodyRef<'a> {
+    pub id: BodyId,
+    pub body: &'a Body,
+    pub source_map: &'a BodySourceMap,
+}
+
+impl<'a> BodyRef<'a> {
+    pub fn binding_name(&self, id: BindingNameId) -> &'a BindingName {
+        self.body.binding_names.get(id)
+    }
+
+    pub fn binding_name_span(&self, id: BindingNameId) -> Span {
+        *self.source_map.binding_names.get(id)
+    }
+
+    pub fn bound_name(&self, id: BoundNameId) -> &'a BoundName {
+        self.body.bound_names.get(id)
+    }
+
+    pub fn bound_name_span(&self, id: BoundNameId) -> Span {
+        *self.source_map.bound_names.get(id)
+    }
+
+    pub fn expression(&self, id: ExpressionId) -> &'a Expression {
+        self.body.expressions.get(id)
+    }
+
+    pub fn expression_span(&self, id: ExpressionId) -> Span {
+        *self.source_map.expressions.get(id)
+    }
 }
 
 #[derive(Debug, Clone)]
