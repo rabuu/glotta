@@ -4,7 +4,7 @@ use crate::cor::sema::Analysis;
 use crate::cor::sema::loop_labeling::{FunctionLoopLabelMap, LoopLabelMap};
 use crate::cor::sema::name_resolution::{FunctionNameMap, NameMap, ResolvedName};
 use crate::cor::{
-    BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
+    BindingNameId, Body, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
 };
 use crate::util::arena::ArenaId;
 use crate::util::printer::Printer;
@@ -86,6 +86,7 @@ impl<'cor> PrettyPrinter<'cor> {
                         program: self.program,
                         function_id: id,
                         function,
+                        body: self.program.bodies.get(function.body),
                         expression_ids: self.expression_ids,
                         spans: self.spans.then_some(id),
                         name_map: self.name_map.map(|name_map| name_map.get(id)),
@@ -106,6 +107,7 @@ struct FunctionPrinter<'cor> {
     program: &'cor Program,
     function_id: FunctionId,
     function: &'cor Function,
+    body: &'cor Body,
     expression_ids: bool,
     spans: Option<FunctionId>,
     name_map: Option<&'cor FunctionNameMap>,
@@ -138,7 +140,7 @@ impl FunctionPrinter<'_> {
             write!(p, "[body]").unwrap();
             p.indented(|p| {
                 p.newline();
-                self.print_expression(p, self.function.body);
+                self.print_expression(p, self.body.root);
             });
         });
     }
@@ -148,7 +150,7 @@ impl FunctionPrinter<'_> {
             write!(p, "e{} ", id.index()).unwrap();
         }
 
-        let expression = self.function.expressions.get(id);
+        let expression = self.body.expressions.get(id);
 
         let children: Vec<ExpressionId> = match expression {
             Expression::IntegerLiteral(value) => {
@@ -212,12 +214,12 @@ impl FunctionPrinter<'_> {
             }
         };
 
-        if let Some(function_id) = self.spans {
+        if self.spans.is_some() {
             let span = self
                 .program
                 .source_map
-                .functions
-                .get(function_id)
+                .bodies
+                .get(self.function.body)
                 .expressions
                 .get(id);
             write!(p, " @{span:?}").unwrap();
@@ -246,12 +248,12 @@ impl FunctionPrinter<'_> {
     }
 
     fn print_binding_name(&self, p: &mut Printer, id: BindingNameId) {
-        let name = &self.function.binding_names.get(id).name;
+        let name = &self.body.binding_names.get(id).name;
         write!(p, "%{} {name:?}", id.index()).unwrap();
     }
 
     fn print_bound_name(&self, p: &mut Printer, id: BoundNameId) {
-        let name = &self.function.bound_names.get(id).name;
+        let name = &self.body.bound_names.get(id).name;
         write!(p, "${} {name:?}", id.index()).unwrap();
 
         if let Some(name_map) = self.name_map {

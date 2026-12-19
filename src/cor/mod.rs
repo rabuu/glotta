@@ -3,12 +3,15 @@ pub mod sema;
 mod source_map;
 
 pub use print::PrettyPrinter;
-pub use source_map::{FunctionSourceMap, SourceMap};
+pub use source_map::{BodySourceMap, FunctionSourceMap, SourceMap};
 
 use crate::util::arena::{Arena, define_arena_id};
 
 define_arena_id! { pub struct FunctionId; }
 pub type FunctionArena = Arena<Function, FunctionId>;
+
+define_arena_id! { pub struct BodyId; }
+pub type BodyArena = Arena<Body, BodyId>;
 
 define_arena_id! { pub struct BindingNameId; }
 pub type BindingNameArena = Arena<BindingName, BindingNameId>;
@@ -22,6 +25,7 @@ pub type ExpressionArena = Arena<Expression, ExpressionId>;
 #[derive(Debug)]
 pub struct Program {
     pub source_map: SourceMap,
+    pub bodies: BodyArena,
     pub functions: FunctionArena,
 }
 
@@ -30,20 +34,26 @@ pub struct Function {
     /// The source name of the function.
     pub name: String,
 
-    /// All bindings occurrences of names inside the function.
-    pub binding_names: BindingNameArena,
-
-    /// All bound occurrences of names inside the function.
-    pub bound_names: BoundNameArena,
-
-    /// All (sub-)expressions of the function body.
-    pub expressions: ExpressionArena,
-
-    /// The function parameters, as indices into the binding names table.
+    /// The function parameters, as indices into the body's binding names arena.
     pub parameters: Vec<BindingNameId>,
 
-    /// The function's body expression, as index into the expression table.
-    pub body: ExpressionId,
+    /// The function body, as index into the program's body arena.
+    pub body: BodyId,
+}
+
+#[derive(Debug, Clone)]
+pub struct Body {
+    /// All bindings occurrences of names inside the body.
+    pub binding_names: BindingNameArena,
+
+    /// All bound occurrences of names inside the body.
+    pub bound_names: BoundNameArena,
+
+    /// All (sub-)expressions of the body.
+    pub expressions: ExpressionArena,
+
+    /// The body's root expression, as index into the expression arena.
+    pub root: ExpressionId,
 }
 
 #[derive(Debug, Clone)]

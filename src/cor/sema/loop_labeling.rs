@@ -1,5 +1,5 @@
 use crate::cor::sema::error::SemanticError;
-use crate::cor::{Expression, ExpressionId, Function, FunctionId, Program};
+use crate::cor::{Body, Expression, ExpressionId, Function, FunctionId, Program};
 use crate::util::arena::{PartialMap, PartialMapBuilder, TotalMap, TotalMapFillBuilder};
 use crate::util::span::Span;
 
@@ -57,6 +57,7 @@ struct FunctionLoopLabeler<'cor> {
     program: &'cor Program,
     function_id: FunctionId,
     function: &'cor Function,
+    body: &'cor Body,
     current_label: Option<ExpressionId>,
     loop_labels: PartialMapBuilder<ExpressionId, ExpressionId>,
     errors: Vec<SemanticError>,
@@ -68,6 +69,7 @@ impl<'cor> FunctionLoopLabeler<'cor> {
             program,
             function_id,
             function,
+            body: program.bodies.get(function.body),
             current_label: None,
             loop_labels: PartialMapBuilder::new(),
             errors: Vec::new(),
@@ -75,13 +77,13 @@ impl<'cor> FunctionLoopLabeler<'cor> {
     }
 
     pub fn run(mut self) -> (FunctionLoopLabelMap, Vec<SemanticError>) {
-        self.label_expression(self.function.body);
+        self.label_expression(self.body.root);
         let function_loop_label_map = self.loop_labels.build();
         (function_loop_label_map, self.errors)
     }
 
     fn label_expression(&mut self, expression_id: ExpressionId) {
-        let expression = self.function.expressions.get(expression_id);
+        let expression = self.body.expressions.get(expression_id);
         match expression {
             Expression::Loop { body } => self.label_loop(expression_id, *body),
             Expression::Break => self.label_break(expression_id),
@@ -136,8 +138,8 @@ impl<'cor> FunctionLoopLabeler<'cor> {
         *self
             .program
             .source_map
-            .functions
-            .get(self.function_id)
+            .bodies
+            .get(self.function.body)
             .expressions
             .get(expression_id)
     }

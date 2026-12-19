@@ -1,6 +1,6 @@
 use crate::cor::sema::error::SemanticError;
 use crate::cor::{
-    BindingNameId, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
+    BindingNameId, Body, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
 };
 use crate::util::arena::{TotalMap, TotalMapFillBuilder};
 use crate::util::span::Span;
@@ -80,7 +80,7 @@ impl<'cor> NameResolver<'cor> {
             {
                 self.errors.push(SemanticError::DuplicateFunction {
                     name: function.name.clone(),
-                    span: self.program.source_map.functions.get(function_id).function,
+                    span: self.program.source_map.functions.get(function_id).full,
                 });
             } else {
                 function_names.push((function.name.clone(), function_id));
@@ -98,6 +98,7 @@ struct FunctionNameResolver<'cor> {
     program: &'cor Program,
     function_id: FunctionId,
     function: &'cor Function,
+    body: &'cor Body,
     scopes: Vec<Scope>,
     name_bindings: TotalMapFillBuilder<BoundNameId, Option<ResolvedName>>,
     errors: Vec<SemanticError>,
@@ -114,8 +115,9 @@ impl<'cor> FunctionNameResolver<'cor> {
             program,
             function_id,
             function,
+            body: program.bodies.get(function.body),
             scopes: vec![global_scope],
-            name_bindings: TotalMapFillBuilder::new(&function.bound_names),
+            name_bindings: TotalMapFillBuilder::new(&program.bodies.get(function.body).bound_names),
             errors: Vec::new(),
         }
     }
@@ -132,14 +134,9 @@ impl<'cor> FunctionNameResolver<'cor> {
     }
 
     fn resolve_function(&mut self) {
-        let Function {
-            name: _,
-            binding_names,
-            bound_names: _,
-            expressions: _,
-            parameters,
-            body,
-        } = self.function;
+        let parameters = &self.function.parameters;
+        let binding_names = &self.body.binding_names;
+        let body = &self.body.root;
 
         let mut function_scope: Scope = Vec::with_capacity(parameters.len());
         for parameter_id in parameters {
@@ -174,7 +171,7 @@ impl<'cor> FunctionNameResolver<'cor> {
     }
 
     fn resolve_expression_in_current_scope(&mut self, expression_id: ExpressionId) {
-        let expression = self.function.expressions.get(expression_id);
+        let expression = self.body.expressions.get(expression_id);
         match expression {
             Expression::Name(bound_name_id) => self.resolve_bound_name(*bound_name_id),
             Expression::LocalBinding { name, initializer } => {
@@ -202,7 +199,7 @@ impl<'cor> FunctionNameResolver<'cor> {
     }
 
     fn resolve_bound_name(&mut self, bound_name_id: BoundNameId) {
-        let bound_name = &self.function.bound_names.get(bound_name_id).name;
+        let bound_name = &self.body.bound_names.get(bound_name_id).name;
 
         match self
             .scopes
@@ -224,7 +221,7 @@ impl<'cor> FunctionNameResolver<'cor> {
     }
 
     fn resolve_local_binding(&mut self, binding_name_id: BindingNameId, initializer: ExpressionId) {
-        let binding_name = &self.function.binding_names.get(binding_name_id).name;
+        let binding_name = &self.body.binding_names.get(binding_name_id).name;
 
         self.resolve_expression_in_new_scope(initializer);
 
@@ -257,8 +254,8 @@ impl<'cor> FunctionNameResolver<'cor> {
         *self
             .program
             .source_map
-            .functions
-            .get(self.function_id)
+            .bodies
+            .get(self.function.body)
             .binding_names
             .get(binding_name_id)
     }
@@ -267,8 +264,8 @@ impl<'cor> FunctionNameResolver<'cor> {
         *self
             .program
             .source_map
-            .functions
-            .get(self.function_id)
+            .bodies
+            .get(self.function.body)
             .bound_names
             .get(bound_name_id)
     }
