@@ -1,9 +1,11 @@
 mod print;
 pub mod sema;
 mod source_map;
+mod types;
 
 pub use print::PrettyPrinter;
 pub use source_map::{BodySourceMap, FunctionSourceMap, SourceMap};
+pub use types::Type;
 
 use crate::util::{
     arena::{Arena, define_arena_id},

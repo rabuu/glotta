@@ -3,17 +3,19 @@ use crate::cor::sema::loop_labeling::{LoopLabelMap, label_body};
 use crate::cor::sema::name_resolution::{
     NameMap, ResolvedName, collect_function_scope, collect_item_scope, resolve_body,
 };
-use crate::cor::{BodyId, BoundNameId, ExpressionId, Program};
+use crate::cor::sema::typechecking::{Signature, TypeMap};
+use crate::cor::{BindingNameId, BodyId, BoundNameId, ExpressionId, FunctionId, Program, Type};
 use crate::util::arena::{TotalMap, TotalMapFillBuilder};
 
 pub mod error;
 pub mod loop_labeling;
 pub mod name_resolution;
-// pub mod typechecking;
+pub mod typechecking;
 
 /// The results of the semantic analysis.
 #[derive(Debug)]
 pub struct Analysis {
+    pub signatures: TotalMap<FunctionId, Signature>,
     pub bodies: TotalMap<BodyId, BodyAnalysis>,
 }
 
@@ -22,6 +24,7 @@ pub struct Analysis {
 pub struct BodyAnalysis {
     pub names: NameMap,
     pub loop_labels: LoopLabelMap,
+    pub types: TypeMap,
 }
 
 impl BodyAnalysis {
@@ -33,6 +36,14 @@ impl BodyAnalysis {
     /// The loop a `break` or `continue` expression belongs to, if it is enclosed by one.
     pub fn loop_of(&self, id: ExpressionId) -> Option<ExpressionId> {
         self.loop_labels.get(id).copied()
+    }
+
+    pub fn expression_type(&self, id: ExpressionId) -> Type {
+        *self.types.expressions.get(id)
+    }
+
+    pub fn binding_type(&self, id: BindingNameId) -> Type {
+        *self.types.bindings.get(id)
     }
 }
 
