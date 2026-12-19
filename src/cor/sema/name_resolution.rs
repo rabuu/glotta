@@ -10,7 +10,7 @@ pub enum ResolvedName {
     LocalBinding(BindingNameId),
 }
 
-pub type BodyNameMap = TotalMap<BoundNameId, Option<ResolvedName>>;
+pub type NameMap = TotalMap<BoundNameId, Option<ResolvedName>>;
 
 pub type Scope = Vec<(String, ResolvedName)>;
 
@@ -71,16 +71,16 @@ pub fn resolve_body(
     body: BodyRef<'_>,
     initial_scopes: Vec<Scope>,
     errors: &mut Vec<SemanticError>,
-) -> BodyNameMap {
-    let (body_name_map, mut errs) = BodyNameResolver::new(body, initial_scopes).run();
+) -> NameMap {
+    let (name_map, mut errs) = BodyNameResolver::new(body, initial_scopes).run();
     errors.append(&mut errs);
-    body_name_map
+    name_map
 }
 
 struct BodyNameResolver<'cor> {
     body: BodyRef<'cor>,
     scopes: Vec<Scope>,
-    name_bindings: TotalMapFillBuilder<BoundNameId, Option<ResolvedName>>,
+    name_map_builder: TotalMapFillBuilder<BoundNameId, Option<ResolvedName>>,
     errors: Vec<SemanticError>,
 }
 
@@ -89,20 +89,20 @@ impl<'cor> BodyNameResolver<'cor> {
         Self {
             body,
             scopes: initial_scopes,
-            name_bindings: TotalMapFillBuilder::new(&body.body.bound_names),
+            name_map_builder: TotalMapFillBuilder::new(&body.body.bound_names),
             errors: Vec::new(),
         }
     }
 
-    pub fn run(mut self) -> (BodyNameMap, Vec<SemanticError>) {
+    pub fn run(mut self) -> (NameMap, Vec<SemanticError>) {
         self.resolve_expression_in_new_scope(self.body.root());
 
-        let body_name_map = self
-            .name_bindings
+        let name_map = self
+            .name_map_builder
             .build()
             .expect("every bound name was resolved");
 
-        (body_name_map, self.errors)
+        (name_map, self.errors)
     }
 
     fn resolve_expression_in_new_scope(&mut self, expression_id: ExpressionId) {
@@ -149,10 +149,11 @@ impl<'cor> BodyNameResolver<'cor> {
             .find_map(|scope| scope.iter().rfind(|(name, _)| bound_name == name))
         {
             Some((_, resolved_name)) => {
-                self.name_bindings.fill(bound_name_id, Some(*resolved_name));
+                self.name_map_builder
+                    .fill(bound_name_id, Some(*resolved_name));
             }
             None => {
-                self.name_bindings.fill(bound_name_id, None);
+                self.name_map_builder.fill(bound_name_id, None);
                 self.errors.push(SemanticError::NameNotBound {
                     name: bound_name.clone(),
                     span: self.body.bound_name_span(bound_name_id),

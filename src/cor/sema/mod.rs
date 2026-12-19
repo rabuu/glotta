@@ -1,7 +1,7 @@
 use crate::cor::sema::error::SemanticError;
-use crate::cor::sema::loop_labeling::{BodyLoopLabelMap, label_body};
+use crate::cor::sema::loop_labeling::{LoopLabelMap, label_body};
 use crate::cor::sema::name_resolution::{
-    BodyNameMap, ResolvedName, collect_function_scope, collect_item_scope, resolve_body,
+    NameMap, ResolvedName, collect_function_scope, collect_item_scope, resolve_body,
 };
 use crate::cor::{BodyId, BoundNameId, ExpressionId, Program};
 use crate::util::arena::{TotalMap, TotalMapFillBuilder};
@@ -20,8 +20,8 @@ pub struct Analysis {
 /// The results of the semantic analysis for a single body.
 #[derive(Debug)]
 pub struct BodyAnalysis {
-    pub names: BodyNameMap,
-    pub loop_labels: BodyLoopLabelMap,
+    pub names: NameMap,
+    pub loop_labels: LoopLabelMap,
 }
 
 impl BodyAnalysis {

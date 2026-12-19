@@ -2,13 +2,13 @@ use crate::cor::sema::error::SemanticError;
 use crate::cor::{BodyRef, Expression, ExpressionId};
 use crate::util::arena::{PartialMap, PartialMapBuilder};
 
-pub type BodyLoopLabelMap = PartialMap<ExpressionId, ExpressionId>;
+pub type LoopLabelMap = PartialMap<ExpressionId, ExpressionId>;
 
 /// Label all `break` and `continue` expressions of a body with their loop.
-pub fn label_body(body: BodyRef<'_>, errors: &mut Vec<SemanticError>) -> BodyLoopLabelMap {
-    let (body_loop_label_map, mut errs) = BodyLoopLabeler::new(body).run();
+pub fn label_body(body: BodyRef<'_>, errors: &mut Vec<SemanticError>) -> LoopLabelMap {
+    let (loop_label_map, mut errs) = BodyLoopLabeler::new(body).run();
     errors.append(&mut errs);
-    body_loop_label_map
+    loop_label_map
 }
 
 struct BodyLoopLabeler<'cor> {
@@ -28,10 +28,10 @@ impl<'cor> BodyLoopLabeler<'cor> {
         }
     }
 
-    pub fn run(mut self) -> (BodyLoopLabelMap, Vec<SemanticError>) {
+    pub fn run(mut self) -> (LoopLabelMap, Vec<SemanticError>) {
         self.label_expression(self.body.root());
-        let body_loop_label_map = self.loop_labels.build();
-        (body_loop_label_map, self.errors)
+        let loop_label_map = self.loop_labels.build();
+        (loop_label_map, self.errors)
     }
 
     fn label_expression(&mut self, expression_id: ExpressionId) {
