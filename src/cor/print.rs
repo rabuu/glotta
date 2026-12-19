@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use crate::cor::sema::Analysis;
 use crate::cor::sema::loop_labeling::{FunctionLoopLabelMap, LoopLabelMap};
-use crate::cor::sema::name_resolution::{FunctionNameMap, NameMap, ResolvedName};
+use crate::cor::sema::name_resolution::{BodyNameMap, NameMap, ResolvedName};
 use crate::cor::{
     BindingNameId, Body, BoundNameId, Expression, ExpressionId, Function, FunctionId, Program,
 };
@@ -82,6 +82,8 @@ impl<'cor> PrettyPrinter<'cor> {
                 for (id, function) in functions {
                     p.newline();
 
+                    let body = self.program.body(function.body);
+
                     FunctionPrinter {
                         program: self.program,
                         function_id: id,
@@ -89,7 +91,7 @@ impl<'cor> PrettyPrinter<'cor> {
                         body: self.program.bodies.get(function.body),
                         expression_ids: self.expression_ids,
                         spans: self.spans.then_some(id),
-                        name_map: self.name_map.map(|name_map| name_map.get(id)),
+                        name_map: self.name_map.map(|name_map| name_map.get(body.id)),
                         loop_label_map: self
                             .loop_label_map
                             .map(|loop_label_map| loop_label_map.get(id)),
@@ -110,7 +112,7 @@ struct FunctionPrinter<'cor> {
     body: &'cor Body,
     expression_ids: bool,
     spans: Option<FunctionId>,
-    name_map: Option<&'cor FunctionNameMap>,
+    name_map: Option<&'cor BodyNameMap>,
     loop_label_map: Option<&'cor FunctionLoopLabelMap>,
 }
 
