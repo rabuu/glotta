@@ -1,7 +1,6 @@
 use crate::cor::sema::error::SemanticError;
 use crate::cor::{
-    BindingNameId, BodyId, BodyRef, BoundNameId, Expression, ExpressionId, Function, FunctionId,
-    Program,
+    BindingNameId, BodyRef, BoundNameId, Expression, ExpressionId, FunctionId, Program,
 };
 use crate::util::arena::{TotalMap, TotalMapFillBuilder};
 
@@ -11,110 +10,71 @@ pub enum ResolvedName {
     LocalBinding(BindingNameId),
 }
 
-pub type NameMap = TotalMap<BodyId, BodyNameMap>;
 pub type BodyNameMap = TotalMap<BoundNameId, Option<ResolvedName>>;
 
-pub fn resolve_names(program: &Program) -> (NameMap, Vec<SemanticError>) {
-    NameResolver::new(program).run()
+pub type Scope = Vec<(String, ResolvedName)>;
+
+/// Collect the names of all items of the program, reporting duplicates.
+pub fn collect_item_scope(program: &Program, errors: &mut Vec<SemanticError>) -> Scope {
+    let mut function_names: Vec<(String, FunctionId)> = Vec::new();
+
+    for (function_id, function) in program.functions.iter_with_ids() {
+        if function_names
+            .iter()
+            .any(|(name, _)| function.name.as_str() == name)
+        {
+            errors.push(SemanticError::DuplicateFunction {
+                name: function.name.clone(),
+                span: program.source_map.functions.get(function_id).name,
+            });
+        } else {
+            function_names.push((function.name.clone(), function_id));
+        }
+    }
+
+    function_names
+        .into_iter()
+        .map(|(name, id)| (name, ResolvedName::Function(id)))
+        .collect()
 }
 
-type Scope = Vec<(String, ResolvedName)>;
+/// Collect the parameters of a function, reporting duplicates.
+pub fn collect_function_scope(
+    body: BodyRef<'_>,
+    parameters: &[BindingNameId],
+    errors: &mut Vec<SemanticError>,
+) -> Scope {
+    let mut function_scope: Scope = Vec::with_capacity(parameters.len());
 
-struct NameResolver<'cor> {
-    program: &'cor Program,
-    body_name_maps: TotalMapFillBuilder<BodyId, BodyNameMap>,
-    errors: Vec<SemanticError>,
+    for &parameter_id in parameters {
+        let parameter_name = body.binding_name(parameter_id).name.clone();
+
+        if function_scope
+            .iter()
+            .any(|(name, _)| parameter_name == *name)
+        {
+            errors.push(SemanticError::DuplicateParameter {
+                name: parameter_name,
+                span: body.binding_name_span(parameter_id),
+            });
+        } else {
+            let resolved = ResolvedName::LocalBinding(parameter_id);
+            function_scope.push((parameter_name, resolved))
+        }
+    }
+
+    function_scope
 }
 
-impl<'cor> NameResolver<'cor> {
-    pub fn new(program: &'cor Program) -> Self {
-        Self {
-            program,
-            body_name_maps: TotalMapFillBuilder::new(&program.bodies),
-            errors: Vec::new(),
-        }
-    }
-
-    pub fn run(mut self) -> (NameMap, Vec<SemanticError>) {
-        self.resolve_program();
-
-        let Self {
-            program: _,
-            body_name_maps,
-            errors,
-        } = self;
-
-        let name_map = body_name_maps.build().expect("every body was resolved");
-
-        (name_map, errors)
-    }
-
-    fn resolve_program(&mut self) {
-        let item_scope = self.collect_item_scope();
-
-        for function in self.program.functions.iter() {
-            let body = self.program.body(function.body);
-
-            let function_scope = self.collect_function_scope(function);
-            let initial_scopes = vec![item_scope.clone(), function_scope];
-
-            let (body_name_map, mut errs) = BodyNameResolver::new(body, initial_scopes).run();
-
-            self.body_name_maps.fill(body.id, body_name_map);
-            self.errors.append(&mut errs);
-        }
-    }
-
-    fn collect_item_scope(&mut self) -> Scope {
-        let functions = &self.program.functions;
-        let mut function_names: Vec<(String, FunctionId)> = Vec::new();
-
-        for (function_id, function) in functions.iter_with_ids() {
-            if function_names
-                .iter()
-                .find(|(name, _)| function.name.as_str() == name)
-                .is_some()
-            {
-                self.errors.push(SemanticError::DuplicateFunction {
-                    name: function.name.clone(),
-                    span: self.program.source_map.functions.get(function_id).name,
-                });
-            } else {
-                function_names.push((function.name.clone(), function_id));
-            }
-        }
-
-        function_names
-            .into_iter()
-            .map(|(name, id)| (name, ResolvedName::Function(id)))
-            .collect()
-    }
-
-    fn collect_function_scope(&mut self, function: &Function) -> Scope {
-        let body = self.program.body(function.body);
-
-        let mut function_scope: Scope = Vec::with_capacity(function.parameters.len());
-
-        for parameter_id in &function.parameters {
-            let parameter_name = body.binding_name(*parameter_id).name.clone();
-
-            if function_scope
-                .iter()
-                .find(|(name, _)| parameter_name == *name)
-                .is_some()
-            {
-                self.errors.push(SemanticError::DuplicateParameter {
-                    name: parameter_name,
-                    span: body.binding_name_span(*parameter_id),
-                });
-            } else {
-                let resolved = ResolvedName::LocalBinding(*parameter_id);
-                function_scope.push((parameter_name, resolved))
-            }
-        }
-
-        function_scope
-    }
+/// Resolve all names of a body, starting with the given scopes (outermost first).
+pub fn resolve_body(
+    body: BodyRef<'_>,
+    initial_scopes: Vec<Scope>,
+    errors: &mut Vec<SemanticError>,
+) -> BodyNameMap {
+    let (body_name_map, mut errs) = BodyNameResolver::new(body, initial_scopes).run();
+    errors.append(&mut errs);
+    body_name_map
 }
 
 struct BodyNameResolver<'cor> {

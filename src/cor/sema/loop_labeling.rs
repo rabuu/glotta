@@ -1,55 +1,14 @@
 use crate::cor::sema::error::SemanticError;
-use crate::cor::{BodyId, BodyRef, Expression, ExpressionId, Program};
-use crate::util::arena::{PartialMap, PartialMapBuilder, TotalMap, TotalMapFillBuilder};
+use crate::cor::{BodyRef, Expression, ExpressionId};
+use crate::util::arena::{PartialMap, PartialMapBuilder};
 
-pub type LoopLabelMap = TotalMap<BodyId, BodyLoopLabelMap>;
 pub type BodyLoopLabelMap = PartialMap<ExpressionId, ExpressionId>;
 
-pub fn label_loops(program: &Program) -> (LoopLabelMap, Vec<SemanticError>) {
-    LoopLabeler::new(program).run()
-}
-
-struct LoopLabeler<'cor> {
-    program: &'cor Program,
-    body_loop_label_maps: TotalMapFillBuilder<BodyId, BodyLoopLabelMap>,
-    errors: Vec<SemanticError>,
-}
-
-impl<'cor> LoopLabeler<'cor> {
-    pub fn new(program: &'cor Program) -> Self {
-        Self {
-            program,
-            body_loop_label_maps: TotalMapFillBuilder::new(&program.bodies),
-            errors: Vec::new(),
-        }
-    }
-
-    pub fn run(mut self) -> (LoopLabelMap, Vec<SemanticError>) {
-        self.label_program();
-
-        let Self {
-            program: _,
-            body_loop_label_maps,
-            errors,
-        } = self;
-
-        let loop_label_map = body_loop_label_maps
-            .build()
-            .expect("every body was labeled");
-
-        (loop_label_map, errors)
-    }
-
-    fn label_program(&mut self) {
-        for function in self.program.functions.iter() {
-            let body = self.program.body(function.body);
-
-            let (body_loop_label_map, mut errs) = BodyLoopLabeler::new(body).run();
-
-            self.body_loop_label_maps.fill(body.id, body_loop_label_map);
-            self.errors.append(&mut errs);
-        }
-    }
+/// Label all `break` and `continue` expressions of a body with their loop.
+pub fn label_body(body: BodyRef<'_>, errors: &mut Vec<SemanticError>) -> BodyLoopLabelMap {
+    let (body_loop_label_map, mut errs) = BodyLoopLabeler::new(body).run();
+    errors.append(&mut errs);
+    body_loop_label_map
 }
 
 struct BodyLoopLabeler<'cor> {
