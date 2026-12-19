@@ -35,7 +35,7 @@ impl<'cor> LoopLabeler<'cor> {
 
         let loop_label_map = body_loop_label_maps
             .build()
-            .expect("every function was labeled");
+            .expect("every body was labeled");
 
         (loop_label_map, errors)
     }
@@ -70,7 +70,7 @@ impl<'cor> BodyLoopLabeler<'cor> {
     }
 
     pub fn run(mut self) -> (BodyLoopLabelMap, Vec<SemanticError>) {
-        self.label_expression(self.body.body.root);
+        self.label_expression(self.body.root());
         let body_loop_label_map = self.loop_labels.build();
         (body_loop_label_map, self.errors)
     }
@@ -119,7 +119,7 @@ impl<'cor> BodyLoopLabeler<'cor> {
         match self.current_label {
             Some(loop_label) => {
                 let prev = self.loop_labels.insert(continue_id, loop_label);
-                debug_assert!(prev.is_none(), "every break is visited exactly once")
+                debug_assert!(prev.is_none(), "every continue is visited exactly once")
             }
             None => self.errors.push(SemanticError::OrphanedContinue {
                 span: self.body.expression_span(continue_id),

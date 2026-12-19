@@ -135,14 +135,14 @@ impl<'cor> BodyNameResolver<'cor> {
     }
 
     pub fn run(mut self) -> (BodyNameMap, Vec<SemanticError>) {
-        self.resolve_expression_in_new_scope(self.body.body.root);
+        self.resolve_expression_in_new_scope(self.body.root());
 
-        let function_name_map = self
+        let body_name_map = self
             .name_bindings
             .build()
             .expect("every bound name was resolved");
 
-        (function_name_map, self.errors)
+        (body_name_map, self.errors)
     }
 
     fn resolve_expression_in_new_scope(&mut self, expression_id: ExpressionId) {

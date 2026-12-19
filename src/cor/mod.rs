@@ -96,6 +96,10 @@ impl<'a> BodyRef<'a> {
         *self.source_map.bound_names.get(id)
     }
 
+    pub fn root(&self) -> ExpressionId {
+        self.body.root
+    }
+
     pub fn expression(&self, id: ExpressionId) -> &'a Expression {
         self.body.expressions.get(id)
     }
